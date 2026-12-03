@@ -382,6 +382,7 @@ export default function EmployeeDetail() {
           employee={emp}
           onClose={() => setShowEdit(false)}
           onSaved={() => { setShowEdit(false); setRefreshKey((k) => k + 1) }}
+          onDeleted={() => { setShowEdit(false); navigate(-1) }}
         />
       )}
     </div>
@@ -389,7 +390,7 @@ export default function EmployeeDetail() {
 }
 
 // ═══ 직원 정보 수정 — CSV 없이 이 화면에서 바로 고칠 수 있게 ═══
-function EditEmployeeModal({ employee, onClose, onSaved }) {
+function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }) {
   const e = employee
   const [form, setForm] = useState({
     name: e.name || '',
@@ -512,6 +513,28 @@ function EditEmployeeModal({ employee, onClose, onSaved }) {
     onSaved()
   }
 
+  // 잘못 등록한 직원 데이터를 통째로 지움 — 실제 퇴사자는 '입·퇴사 관리'의 퇴사 처리(보관·복구 가능)를 써야 함
+  const [deleting, setDeleting] = useState(false)
+  const remove = async () => {
+    if (!window.confirm(
+      `${e.name} 직원 데이터를 완전히 삭제할까요?\n\n` +
+      '평가 이력·어학/자격증/기술성과·비고·정성평가 코멘트·발령 기록까지 함께 지워지고 되돌릴 수 없어요.\n' +
+      '실제 퇴사자라면 취소하고 "입·퇴사 관리"에서 퇴사 처리해주세요(보관·복구 가능).'
+    )) return
+    if (window.prompt(`확인을 위해 이름(${e.name})을 입력해주세요`)?.trim() !== e.name) {
+      setError('이름이 일치하지 않아 삭제하지 않았어요'); return
+    }
+    setError(''); setDeleting(true)
+    // on delete cascade가 없는 테이블들 — 발령 기록은 같이 지우고, 퇴사 기록은 연결만 끊음
+    const { error: tErr } = await supabase.from('transfers').delete().eq('employee_id', e.id)
+    const { error: rErr } = tErr ? {} : await supabase.from('resignations').update({ employee_id: null }).eq('employee_id', e.id)
+    const { error: dErr } = tErr || rErr ? {} : await supabase.from('employees').delete().eq('id', e.id)
+    const err = tErr || rErr || dErr
+    setDeleting(false)
+    if (err) { setError(`삭제 실패: ${err.message}`); return }
+    onDeleted()
+  }
+
   return (
     <Modal title={`${e.name} 정보 수정`} onClose={onClose} width={520}>
       <form onSubmit={submit}>
@@ -630,8 +653,12 @@ function EditEmployeeModal({ employee, onClose, onSaved }) {
 
         {error && <div style={{ color: '#dc2626', fontSize: 12, marginBottom: 10 }}>{error}</div>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
+          <button
+            type="button" onClick={remove} disabled={saving || deleting}
+            style={{ ...btnGhost, color: '#dc2626', borderColor: '#fecaca', marginRight: 'auto' }}
+          >{deleting ? '삭제 중…' : '직원 삭제'}</button>
           <button type="button" style={btnGhost} onClick={onClose}>취소</button>
-          <button type="submit" style={btnPrimary} disabled={saving}>{saving ? '저장 중…' : '저장'}</button>
+          <button type="submit" style={btnPrimary} disabled={saving || deleting}>{saving ? '저장 중…' : '저장'}</button>
         </div>
       </form>
     </Modal>
