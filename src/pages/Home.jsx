@@ -12,6 +12,9 @@ const CATEGORY_CFG = {
   기타: { c: '#64748b', bg: '#f1f5f9' },
 }
 const CATEGORIES = Object.keys(CATEGORY_CFG)
+// 입·퇴사 관리에서 자동으로 들어오는 일정 (여기서 직접 추가·수정하지 않음)
+const AUTO_CFG = { 입사: { c: G, bg: '#dcfce7' }, 퇴사: { c: R, bg: '#fee2e2' } }
+const orgText = (r) => [r.division, r.dept, r.team].filter(Boolean).join(' · ')
 
 const TRANSFER_TYPE_CFG = {
   부서이동: { c: B, bg: '#e0f2fe' }, 보직발령: { c: '#be123c', bg: '#ffe4e6' }, 승진: { c: G, bg: '#dcfce7' }, 파견: { c: P, bg: '#f3e8ff' }, 직무변경: { c: O, bg: '#fff7ed' },
@@ -44,7 +47,9 @@ const fmtRange = (s) => {
 
 // ═══ 왼쪽: 인사 스케줄 ═══
 function ScheduleCard() {
+  const navigate = useNavigate()
   const [list, setList] = useState(null)
+  const [autoItems, setAutoItems] = useState([])
   const [error, setError] = useState(null)
   const [showPast, setShowPast] = useState(false)
   const [editing, setEditing] = useState(null) // null | {} (새 일정) | row
@@ -57,12 +62,32 @@ function ScheduleCard() {
     })
   }, [refresh])
 
+  // 입사(hires.join_date)·퇴사(resignations.last_day) 일정 — 입·퇴사 관리 화면 데이터에서 자동으로 가져옴
+  useEffect(() => {
+    Promise.all([
+      supabase.from('hires').select('id, name, rank, division, dept, team, join_date, status'),
+      supabase.from('resignations').select('id, name, rank, division, dept, team, last_day'),
+    ]).then(([h, r]) => {
+      const hires = (h.data || []).filter((x) => x.join_date).map((x) => ({
+        id: `hire-${x.id}`, auto: true, category: '입사', start_date: x.join_date,
+        title: `${x.name}${x.rank ? ` ${x.rank}` : ''} 입사${x.status && x.status !== '입사확정' ? ` (${x.status})` : ''}`,
+        memo: orgText(x),
+      }))
+      const resigns = (r.data || []).filter((x) => x.last_day).map((x) => ({
+        id: `resign-${x.id}`, auto: true, category: '퇴사', start_date: x.last_day,
+        title: `${x.name}${x.rank ? ` ${x.rank}` : ''} 퇴사 (최종근무일)`,
+        memo: orgText(x),
+      }))
+      setAutoItems([...hires, ...resigns])
+    })
+  }, [])
+
   const today = todayStr()
   const { upcoming, past } = useMemo(() => {
-    const all = list || []
+    const all = [...(list || []), ...autoItems].sort((a, b) => a.start_date.localeCompare(b.start_date))
     const isPast = (s) => (s.end_date || s.start_date) < today
     return { upcoming: all.filter((s) => !isPast(s)), past: all.filter(isPast).reverse() }
-  }, [list, today])
+  }, [list, autoItems, today])
 
   const shown = showPast ? past : upcoming
 
@@ -88,11 +113,12 @@ function ScheduleCard() {
           <div key={key} style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 6 }}>{monthLabel(key)}</div>
             {items.map((s) => {
-              const cat = CATEGORY_CFG[s.category] || CATEGORY_CFG.기타
+              const cat = AUTO_CFG[s.category] || CATEGORY_CFG[s.category] || CATEGORY_CFG.기타
               const ongoing = s.start_date <= today && (s.end_date || s.start_date) >= today
               return (
                 <div
-                  key={s.id} onClick={() => setEditing(s)}
+                  key={s.id} onClick={() => (s.auto ? navigate('/hire-resign') : setEditing(s))}
+                  title={s.auto ? '입·퇴사 관리에서 자동으로 표시되는 일정입니다 (누르면 입·퇴사 관리로 이동)' : undefined}
                   style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, cursor: 'pointer', border: '1px solid #f1f5f9', marginBottom: 6, background: ongoing ? '#fff7ed' : '#fff' }}
                 >
                   <div style={{ width: 86, fontSize: 12, fontWeight: 600, color: '#334155', flexShrink: 0 }}>{fmtRange(s)}</div>
