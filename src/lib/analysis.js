@@ -43,11 +43,12 @@ const BUCKET_OF = { NI: 'safe', GD: 'safe', VG: 'needVG', EX: 'needEX' }
 
 // 올해 하반기 입사자 기준일 — 이 날짜 이후(당일 포함) 입사자는 올해 승진 대상에서 제외 (2026.12.08 인사팀 확정)
 export const lateJoinCutoff = (period = currentEvalPeriod()) => `20${period}-07-02`
+export const isLateJoin = (e, period = currentEvalPeriod()) => !!e?.join_date && e.join_date >= lateJoinCutoff(period)
 
 export function nextYearOutlook(derived, evaluations, rankCriteriaMap, leaveRate, period = currentEvalPeriod()) {
   if (!derived.hasCriteria) return { bucket: 'na' }
   // 올해 하반기 입사자는 인정 경력으로 기준을 채웠어도 올해 대상에서 뺌 — 별도 집계만 함
-  if (derived.join_date && derived.join_date >= lateJoinCutoff(period)) return { bucket: 'lateJoin' }
+  if (isLateJoin(derived, period)) return { bucket: 'lateJoin' }
   if (derived.status === 'possible' || derived.status === 'execReview') return { bucket: 'already' }
   if (derived.onLeaveNow) return { bucket: 'onLeave' }
   // 외국어 요건은 포인트·연차 판정과 따로 봄 — 포인트·연차를 이미 채웠으면 구분은 '이미 충족'이고,
