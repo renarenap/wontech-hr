@@ -260,6 +260,27 @@ create table if not exists transfers (
   created_at timestamptz default now()
 );
 
+-- 홈 화면: 인사 스케줄
+create table if not exists hr_schedule (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  category text default '기타',   -- 평가/승진/교육/급여/채용/행사/기타
+  start_date date not null,
+  end_date date,                  -- 없으면 하루 일정
+  memo text,
+  created_at timestamptz default now()
+);
+
+-- 홈 화면: 바로가기 (flex·아마란스 등 외부 시스템 주소)
+create table if not exists portal_links (
+  id uuid primary key default gen_random_uuid(),
+  label text not null,
+  url text,
+  description text,
+  sort_order int default 0,
+  created_at timestamptz default now()
+);
+
 -- 채용 (포지션 + 지원자)
 create table if not exists recruit_positions (
   id uuid primary key default gen_random_uuid(),
@@ -322,6 +343,8 @@ alter table resignations enable row level security;
 alter table transfers enable row level security;
 alter table recruit_positions enable row level security;
 alter table recruit_candidates enable row level security;
+alter table hr_schedule enable row level security;
+alter table portal_links enable row level security;
 
 -- point_settings는 싱글턴(id=1 고정)이라 insert/delete는 막고 select/update만 허용(update는 관리자만)
 alter table point_settings enable row level security;
@@ -359,7 +382,7 @@ begin
   for t in select unnest(array[
     'employees','employees_archive','evaluations','eval_comments','note_entries','cert_entries','tech_entries',
     'pending_point_log','level_bump_batches','level_bump_items','onboarding','onboarding_tasks',
-    'hires','resignations','transfers','recruit_positions','recruit_candidates'
+    'hires','resignations','transfers','recruit_positions','recruit_candidates','hr_schedule','portal_links'
   ])
   loop
     execute format(

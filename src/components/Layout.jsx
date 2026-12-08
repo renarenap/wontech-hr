@@ -7,7 +7,8 @@ import wontechSymbol from '../assets/wontech-symbol.png'
 import wontechWordmark from '../assets/wontech-wordmark.png'
 
 const NAV = [
-  { to: '/', icon: '📊', label: '대시보드', g: '승진포인트', end: true },
+  { to: '/', icon: '🏠', label: '홈', g: '홈', end: true },
+  { to: '/dashboard', icon: '📊', label: '대시보드', g: '승진포인트' },
   { to: '/employees', icon: '👥', label: '포인트 현황', g: '승진포인트' },
   { to: '/analysis', icon: '📈', label: '상세 분석', g: '승진포인트' },
   { to: '/criteria', icon: '📋', label: '기준표', g: '승진포인트' },
@@ -20,7 +21,8 @@ const NAV = [
 ]
 
 const TITLES = {
-  '/': '승진포인트 대시보드',
+  '/': '홈',
+  '/dashboard': '승진포인트 대시보드',
   '/employees': '승진포인트 현황',
   '/analysis': '승진·고과 상세 분석',
   '/criteria': '기준표',
