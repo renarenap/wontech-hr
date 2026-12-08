@@ -173,6 +173,7 @@ export const STATUS_LABEL = {
   engShort: { label: '외국어 미충족', color: '#c026d3', bg: '#fae8ff' },
   execReview: { label: '임원 심사 대상', color: '#b45309', bg: '#fef3c7' },
   short: { label: '미충족', color: R, bg: '#fee2e2' },
+  lateJoin: { label: '하반기 입사 (올해 제외)', color: '#64748b', bg: '#f1f5f9' },
   onLeave: { label: '🌿 휴직중', color: '#0d9488', bg: '#ccfbf1' },
   na: { label: '해당없음', color: '#94a3b8', bg: '#f1f5f9' },
 }
