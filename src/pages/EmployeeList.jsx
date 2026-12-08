@@ -250,6 +250,16 @@ export default function EmployeeList() {
       return next
     }, { replace: true })
   }
+  // 휴직자는 복직 후 포인트를 재정산해야 해서 기본 목록에서는 숨기고, '휴직자 보기'를 켜거나 상태 필터에서
+  // '휴직중'을 고를 때만 보여줌 (URL leave=1 — 대시보드 '휴직중' 칸에서 바로 넘어올 수 있게)
+  const showLeave = searchParams.get('leave') === '1' || statusF.includes('onLeave')
+  const setShowLeave = (on) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (on) next.set('leave', '1'); else next.delete('leave')
+      return next
+    }, { replace: true })
+  }
   const [sortKey, setSortKey] = useState('currentPts')
   const [sortAsc, setSortAsc] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -334,6 +344,7 @@ export default function EmployeeList() {
   const filtered = useMemo(() => {
     if (!employees) return []
     let l = scopedByTrack.filter((e) => {
+      if (!showLeave && e.onLeaveNow) return false
       if (search && !e.name.includes(search) && !(e.dept || '').includes(search) && !(e.team || '').includes(search) && !(e.division || '').includes(search)) return false
       if (rankF !== 'all' && e.rank !== rankF) return false
       if (locF !== 'all' && !(e.locations || []).includes(locF)) return false
@@ -354,7 +365,8 @@ export default function EmployeeList() {
       return sortAsc ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1)
     })
     return l
-  }, [employees, scopedByTrack, search, rankF, locF, divF, deptF, teamF, statusF, sortKey, sortAsc])
+  }, [employees, scopedByTrack, search, rankF, locF, divF, deptF, teamF, statusF, sortKey, sortAsc, showLeave])
+  const leaveCount = useMemo(() => scopedByTrack.filter((e) => e.onLeaveNow).length, [scopedByTrack])
 
   // 직군 탭을 바꾸면 그 탭에 없는 값으로 걸려있던 직급/부문/본부/팀 필터는 초기화
   useEffect(() => {
@@ -469,6 +481,12 @@ export default function EmployeeList() {
           {teamOptions.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <StatusFilterDropdown value={statusF} onChange={setStatusF} />
+        {leaveCount > 0 && (
+          <label style={{ fontSize: 12, color: '#0d9488', display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', marginLeft: 4 }}>
+            <input type="checkbox" checked={showLeave} disabled={statusF.includes('onLeave')} onChange={(e) => setShowLeave(e.target.checked)} />
+            🌿 휴직자 {leaveCount}명 보기
+          </label>
+        )}
         <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 8 }}>{filtered.length}명</span>
       </div>
       <div style={{ background: '#fff', borderRadius: 12, border: '1px solid var(--border)', overflow: 'auto', maxHeight: 'calc(100vh - 210px)', boxShadow: '0 1px 3px rgba(0,0,0,.04)' }}>

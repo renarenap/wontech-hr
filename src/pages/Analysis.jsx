@@ -101,6 +101,9 @@ export default function Analysis() {
     const cat = CATEGORIES.find((c) => c.key === category)
     return rows.filter((e) => (!cat || cat.test(e)) && (dept === 'all' || (e.dept || NO_DEPT) === dept))
   }, [rows, category, dept])
+  // 휴직 중인 직원은 복직 후 포인트를 재정산해야 해서 고과 분석(우수자·주의·본부 요약)에서는 숨김
+  // (올해 승진 예상 탭은 '휴직중' 칸으로만 따로 집계)
+  const active = useMemo(() => scoped && scoped.filter((e) => !e.onLeaveNow), [scoped])
 
   if (error) return <ErrorBox error={error} />
   if (!scoped) return <Loading />
@@ -155,13 +158,13 @@ export default function Analysis() {
       )}
       {section === 'good' && (
         <GoodSection
-          rows={scoped} goTo={goTo}
+          rows={active} goTo={goTo}
           recentN={recentN} setRecentN={setRecentN} goodMin={goodMin} setGoodMin={setGoodMin}
           minStreak={minStreak} setMinStreak={setMinStreak}
         />
       )}
-      {section === 'watch' && <WatchSection rows={scoped} goTo={goTo} recentN={recentN} />}
-      {section === 'dept' && <DeptSection rows={scoped} minStreak={minStreak} recentN={recentN} />}
+      {section === 'watch' && <WatchSection rows={active} goTo={goTo} recentN={recentN} />}
+      {section === 'dept' && <DeptSection rows={active} minStreak={minStreak} recentN={recentN} />}
     </div>
   )
 }
