@@ -45,6 +45,12 @@ export function nextYearOutlook(derived, evaluations, rankCriteriaMap, leaveRate
   if (!derived.hasCriteria) return { bucket: 'na' }
   if (derived.status === 'possible' || derived.status === 'execReview') return { bucket: 'already' }
   if (derived.onLeaveNow) return { bucket: 'onLeave' }
+  // 외국어 요건은 포인트·연차 판정과 따로 봄 — 포인트·연차를 이미 채웠으면 구분은 '이미 충족'이고,
+  // 외국어 미충족은 langBlocked로만 따로 표시(예전엔 'NI(C) 이상이면 가능'으로 잘못 섞여 나왔음)
+  if (derived.status === 'engShort') return { bucket: 'already', langBlocked: true }
+  // 지금 연차가 요구연차에 못 미치면 올해 대상 아님 — 올해 평가를 반영해도 연차는 채워지지 않음
+  // (예: 대리 3년차는 내년에야 4년차가 됨). 2026.12 인사팀 확정 기준
+  if (!derived.tenureMet) return { bucket: 'tenureShort', langBlocked: derived.engGated && !derived.engOk }
 
   const confirmed = (evaluations || []).some((e) => e.period === period)
   const langBlocked = derived.engGated && !derived.engOk

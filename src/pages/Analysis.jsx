@@ -491,7 +491,7 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
       ...baseCsvRow(e),
       outlookStr: e.outlook.bucket === 'already' ? '이미 기준 충족' : e.outlook.confirmed ? '올해 평가 확정 → 충족' : `${gradeText(e.outlook.minGrade)} 이상이면 가능`,
       projPts: p ? p.currentPts : e.currentPts,
-      langStr: e.outlook.langBlocked || (e.engGated && !e.engOk) ? '미충족' : '',
+      langStr: e.outlook.langBlocked || (e.engGated && !e.engOk) ? '⚠️ 외국어 미충족' : '',
     }
   })
   const csvCols = [
@@ -515,6 +515,7 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
           { v: count('needVG'), l: OUTLOOK.needVG.label, c: OUTLOOK.needVG.color, onClick: () => setGrade('VG') },
           { v: count('needEX'), l: OUTLOOK.needEX.label, c: OUTLOOK.needEX.color, onClick: () => setGrade('EX') },
           { v: count('no'), l: OUTLOOK.no.label, c: OUTLOOK.no.color },
+          { v: count('tenureShort'), l: '연차 미달 (올해 대상 아님)', c: '#64748b' },
           { v: count('onLeave'), l: '휴직중 (예측 제외)', c: '#0d9488' },
         ]}
       />
@@ -524,7 +525,7 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
             <span style={{ fontSize: 15, fontWeight: 700 }}>
               <Tip
                 width={360}
-                content={`올해(${yearLabel}) 연간평가를 해당 등급으로 받고, 1/1 연차 일괄 +1까지 반영된 뒤 승진 기준(포인트·체류연한)을 채우는지 다시 계산한 결과예요. 연차가 늘면서 평가 반영범위와 체류연한 충족 여부도 같이 바뀝니다. 올해 평가가 이미 입력된 사람은 실제 평가로 판단해요(확정 표시).`}
+                content={`올해(${yearLabel}) 연간평가를 해당 등급으로 받고, 1/1 연차 일괄 +1까지 반영된 뒤 승진 기준(포인트·체류연한)을 채우는지 다시 계산한 결과예요. 연차가 늘면서 평가 반영범위도 같이 바뀝니다. 지금 연차가 요구연차에 못 미치는 사람은 올해 평가를 반영해도 연차가 채워지지 않아 대상에서 빠지고(연차 미달), 외국어 요건은 포인트·연차와 따로 표시해요. 올해 평가가 이미 입력된 사람은 실제 평가로 판단해요(확정 표시).`}
               >
                 올해({yearLabel}) 평가를
               </Tip>
@@ -605,7 +606,7 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
                         <td colSpan={GRADE_STEPS.length} style={{ ...tdS, color: '#94a3b8' }}>지금도 기준 충족</td>
                       ) : GRADE_STEPS.map(cell)}
                       <td style={tdS}>
-                        {(o.langBlocked || (e.engGated && !e.engOk)) && <Bd color="#c026d3" bg="#fae8ff">외국어 요건 별도</Bd>}
+                        {(o.langBlocked || (e.engGated && !e.engOk)) && <Bd color="#c026d3" bg="#fae8ff">⚠️ 외국어 미충족</Bd>}
                       </td>
                     </RowHover>
                   )
@@ -676,7 +677,7 @@ function GoodSection({ rows, goTo, recentN, setRecentN, goodMin, setGoodMin, min
   )
 }
 
-const outlookStr = (o) => (o.bucket === 'already' ? '이미 충족' : OUTLOOK[o.bucket]?.label || '')
+const outlookStr = (o) => (o.bucket === 'already' ? '이미 충족' : o.bucket === 'tenureShort' ? '연차 미달' : OUTLOOK[o.bucket]?.label || '')
 const goodCsvRow = (e) => ({ ...baseCsvRow(e), streakStr: `${e.trend.streak}회`, outlookText: outlookStr(e.outlook) })
 const GOOD_CSV_COLS = [
   ...baseCsvCols,
@@ -719,6 +720,7 @@ function TrendText({ t }) {
 
 function OutlookBadge({ outlook }) {
   if (outlook.bucket === 'already') return <Bd color={G} bg="#dcfce7">이미 충족</Bd>
+  if (outlook.bucket === 'tenureShort') return <Bd color="#64748b" bg="#f1f5f9">연차 미달</Bd>
   const o = OUTLOOK[outlook.bucket]
   if (!o) return <span style={{ fontSize: 11, color: '#cbd5e1' }}>—</span>
   return <Bd color={o.color} bg={o.bg}>{o.label}</Bd>
