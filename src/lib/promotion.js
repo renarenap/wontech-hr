@@ -70,6 +70,11 @@ export function computeBackfill(level, R, rankCriteria, backfillFullTenure) {
   return Math.max(0, Math.round((((lvl - 1) * 2 - R) * rate / 2) * 10) / 10)
 }
 
+// 올해 하반기 입사자 — 기준일(올해 7/2) 이후(당일 포함) 입사자는 기준을 채웠어도 올해 승진 대상에서 제외
+// (2026.12.08 인사팀 확정). 연도는 오늘 날짜 기준으로 자동으로 바뀜
+export const lateJoinCutoff = (period = String(new Date().getFullYear()).slice(2)) => `20${period}-07-02`
+export const isLateJoin = (e, period) => !!e?.join_date && e.join_date >= lateJoinCutoff(period)
+
 // 외국어필수 승진 게이트 대상 직급 (과장/차장만 — 부장은 기준 자체가 없어 'na' 상태로 별도 처리됨)
 const LANG_GATE_RANKS = ['과장', '차장']
 
@@ -140,7 +145,8 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   const engOk = engGateMet(employee)
   // 부장·수석연구원은 기준(진급P·체류연한)을 채워도 자동 승진이 아니라 임원 심사 대상자로만 표시됨
   const execCandidate = EXEC_CANDIDATE_RANKS.includes(baseRank(employee.rank))
-  const metStatus = execCandidate ? 'execReview' : 'possible'
+  const lateJoin = isLateJoin(employee)
+  const metStatus = lateJoin ? 'lateJoin' : execCandidate ? 'execReview' : 'possible'
 
   // status: 대시보드 KPI처럼 "한 사람당 버킷 하나"가 필요한 곳에서 쓰는 대표 상태(우선순위 기반)
   // 승진가능과 휴직중은 배타적 — 지금 실제로 휴직 중이면 포인트·연차가 기준을 넘겨도 "승진가능"이 아니라
@@ -148,7 +154,7 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   let status
   if (!hasCriteria) status = 'na'
   else if (onLeaveNow) status = 'onLeave'
-  else if (ptsMet && tenureMet) status = (!engGated || engOk) ? metStatus : 'engShort'
+  else if (ptsMet && tenureMet) status = (!engGated || engOk || lateJoin) ? metStatus : 'engShort'
   else if (ptsMet && !tenureMet) status = 'tenureShort'
   else if (!ptsMet && tenureMet) status = 'ptShort'
   else status = 'short'
@@ -170,6 +176,6 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   return {
     ...employee, evalPts: evalPtsSum, backfillPts, backfillRate: rc?.backfill_rate || 0,
     leaveYears, leavePts, leaveRate, effectiveLevel, onLeaveNow, addPts, minusYearAdj, pendingAdj, currentPts, gap, evalWindow,
-    req_tenure, threshold, tenureMet, ptsMet, hasCriteria, engGated, engOk, status, issues,
+    req_tenure, threshold, tenureMet, ptsMet, hasCriteria, engGated, engOk, lateJoin, status, issues,
   }
 }

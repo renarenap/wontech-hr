@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { O, P, G, Y, R, B, TRACK_LABEL } from '../lib/constants'
 import { deriveEmployee, fetchRankCriteria, fetchLeaveRate, CATEGORIES } from '../lib/promotion'
-import { isLateJoin } from '../lib/analysis'
 import { KpiRow, Prog, crd, thS, tdS, Loading, ErrorBox, EmptyState } from '../components/ui'
 
 const CATEGORY_COLOR = { 사무: '#475569', 사무외국어필수: B, 연구: P, 부장수석: '#b45309', 임원: '#92400e' }
@@ -46,10 +45,10 @@ export default function Dashboard() {
     const tracked = employees.filter((e) => e.hasCriteria)
     const na = employees.length - tracked.length
     // 올해 하반기(7/2 이후) 입사자는 기준을 채웠어도 올해 승진 대상에서 제외 (2026.12.08 인사팀 확정) — 따로 집계
-    const metNow = (e) => e.status === 'possible' || e.status === 'execReview'
-    const lateJoin = tracked.filter((e) => metNow(e) && isLateJoin(e)).length
-    const possible = tracked.filter((e) => e.status === 'possible' && !isLateJoin(e)).length
-    const execReview = tracked.filter((e) => e.status === 'execReview' && !isLateJoin(e)).length
+    // (상태 'lateJoin'은 deriveEmployee에서 판정 — 승진 가능/임원 심사 대상에 안 들어감)
+    const lateJoin = tracked.filter((e) => e.status === 'lateJoin').length
+    const possible = tracked.filter((e) => e.status === 'possible').length
+    const execReview = tracked.filter((e) => e.status === 'execReview').length
     const ptShort = tracked.filter((e) => e.status === 'ptShort').length
     const tenureShort = tracked.filter((e) => e.status === 'tenureShort').length
     const engShort = tracked.filter((e) => e.status === 'engShort').length
@@ -61,7 +60,7 @@ export default function Dashboard() {
 
     // 승진임박자에는 휴직중(일시정지)·이미 기준 충족(승진가능/임원심사대상)인 사람은 넣지 않음
     const imminent = tracked
-      .filter((e) => e.threshold > 0 && e.currentPts / e.threshold >= 0.9 && !metNow(e) && e.status !== 'onLeave' && !isLateJoin(e))
+      .filter((e) => e.threshold > 0 && e.currentPts / e.threshold >= 0.9 && !['possible', 'execReview', 'lateJoin', 'onLeave'].includes(e.status) && !e.lateJoin)
       .sort((a, b) => b.currentPts / b.threshold - a.currentPts / a.threshold)
 
     return { total, na, possible, execReview, lateJoin, ptShort, tenureShort, engShort, short, onLeave, avg, categoryCounts, imminent }
@@ -76,7 +75,7 @@ export default function Dashboard() {
       const r = e.rank
       if (!out[r]) out[r] = { t: 0, p: 0, s: 0 }
       out[r].t++
-      if ((e.status === 'possible' || e.status === 'execReview') && !isLateJoin(e)) out[r].p++
+      if (e.status === 'possible' || e.status === 'execReview') out[r].p++
       out[r].s += e.currentPts
     })
     return out
@@ -92,7 +91,7 @@ export default function Dashboard() {
           { v: stats.total, l: '전체 인원', c: P, onClick: () => navigate('/employees') },
           { v: stats.possible, l: '승진 가능', c: G, onClick: () => navigate('/employees?status=possible') },
           { v: stats.execReview, l: '임원 심사 대상', c: '#b45309', onClick: () => navigate('/employees?status=execReview') },
-          ...(stats.lateJoin ? [{ v: stats.lateJoin, l: '하반기 입사 (승진 제외)', c: '#64748b' }] : []),
+          ...(stats.lateJoin ? [{ v: stats.lateJoin, l: '하반기 입사 (승진 제외)', c: '#64748b', onClick: () => navigate('/employees?status=lateJoin') }] : []),
           { v: stats.onLeave, l: '휴직중', c: '#0d9488', onClick: () => navigate('/employees?status=onLeave') },
           { v: stats.ptShort + stats.tenureShort, l: '연차/P 부족', c: Y },
           { v: stats.engShort, l: '외국어 미충족', c: '#c026d3' },

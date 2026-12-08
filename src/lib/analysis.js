@@ -1,6 +1,8 @@
 // ═══ 상세 분석 — 올해 평가 반영 시 승진 예상 / 고과 추이 계산 (화면과 분리해 둔 순수 함수들) ═══
 import { GRADE_HEIGHT, SIM_GRADE_POINTS, sortByPeriod } from './constants'
-import { deriveEmployee } from './promotion'
+import { deriveEmployee, lateJoinCutoff, isLateJoin } from './promotion'
+
+export { lateJoinCutoff, isLateJoin }
 
 // 평가 이력 period 표기는 연도 끝 두 자리('26')라서 올해 연간평가도 같은 형식으로 만듦
 export function currentEvalPeriod(date = new Date()) {
@@ -41,9 +43,6 @@ export const OUTLOOK = {
 }
 const BUCKET_OF = { NI: 'safe', GD: 'safe', VG: 'needVG', EX: 'needEX' }
 
-// 올해 하반기 입사자 기준일 — 이 날짜 이후(당일 포함) 입사자는 올해 승진 대상에서 제외 (2026.12.08 인사팀 확정)
-export const lateJoinCutoff = (period = currentEvalPeriod()) => `20${period}-07-02`
-export const isLateJoin = (e, period = currentEvalPeriod()) => !!e?.join_date && e.join_date >= lateJoinCutoff(period)
 
 export function nextYearOutlook(derived, evaluations, rankCriteriaMap, leaveRate, period = currentEvalPeriod()) {
   if (!derived.hasCriteria) return { bucket: 'na' }
