@@ -6,6 +6,7 @@ import { downloadCSV } from '../lib/csv'
 import { deriveEmployee, fetchRankCriteria, fetchLeaveRate, CATEGORIES } from '../lib/promotion'
 import {
   currentEvalPeriod, nextYearOutlook, passesWithGrade, gradeTrend, watchReasons, OUTLOOK, GRADE_STEPS, gradeText, TREND_LABEL, WATCH_REASON,
+  lateJoinCutoff,
 } from '../lib/analysis'
 import { KpiRow, Prog, Bd, GB, SB, Tip, crd, thS, tdS, inp, btnGhost, Loading, ErrorBox, EmptyState } from '../components/ui'
 
@@ -516,6 +517,7 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
           { v: count('needEX'), l: OUTLOOK.needEX.label, c: OUTLOOK.needEX.color, onClick: () => setGrade('EX') },
           { v: count('no'), l: OUTLOOK.no.label, c: OUTLOOK.no.color },
           { v: count('tenureShort'), l: '연차 미달 (올해 대상 아님)', c: '#64748b' },
+          { v: count('lateJoin'), l: `올해 하반기 입사 (${lateJoinCutoff(period).slice(5).replace('-', '/')} 이후, 제외)`, c: '#64748b' },
           { v: count('onLeave'), l: '휴직중 (예측 제외)', c: '#0d9488' },
         ]}
       />
@@ -525,7 +527,7 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
             <span style={{ fontSize: 15, fontWeight: 700 }}>
               <Tip
                 width={360}
-                content={`올해(${yearLabel}) 연간평가를 해당 등급으로 받고, 1/1 연차 일괄 +1까지 반영된 뒤 승진 기준(포인트·체류연한)을 채우는지 다시 계산한 결과예요. 연차가 늘면서 평가 반영범위도 같이 바뀝니다. 지금 연차가 요구연차에 못 미치는 사람은 올해 평가를 반영해도 연차가 채워지지 않아 대상에서 빠지고(연차 미달), 외국어 요건은 포인트·연차와 따로 표시해요. 올해 평가가 이미 입력된 사람은 실제 평가로 판단해요(확정 표시).`}
+                content={`올해(${yearLabel}) 연간평가를 해당 등급으로 받고, 1/1 연차 일괄 +1까지 반영된 뒤 승진 기준(포인트·체류연한)을 채우는지 다시 계산한 결과예요. 연차가 늘면서 평가 반영범위도 같이 바뀝니다. 올해 7/2 이후 입사자는 대상에서 빼고, 지금 연차가 요구연차에 못 미치는 사람은 올해 평가를 반영해도 연차가 채워지지 않아 대상에서 빠지고(연차 미달), 외국어 요건은 포인트·연차와 따로 표시해요. 올해 평가가 이미 입력된 사람은 실제 평가로 판단해요(확정 표시).`}
               >
                 올해({yearLabel}) 평가를
               </Tip>
@@ -677,7 +679,7 @@ function GoodSection({ rows, goTo, recentN, setRecentN, goodMin, setGoodMin, min
   )
 }
 
-const outlookStr = (o) => (o.bucket === 'already' ? '이미 충족' : o.bucket === 'tenureShort' ? '연차 미달' : OUTLOOK[o.bucket]?.label || '')
+const outlookStr = (o) => (o.bucket === 'already' ? '이미 충족' : o.bucket === 'tenureShort' ? '연차 미달' : o.bucket === 'lateJoin' ? '하반기 입사(제외)' : OUTLOOK[o.bucket]?.label || '')
 const goodCsvRow = (e) => ({ ...baseCsvRow(e), streakStr: `${e.trend.streak}회`, outlookText: outlookStr(e.outlook) })
 const GOOD_CSV_COLS = [
   ...baseCsvCols,
@@ -721,6 +723,7 @@ function TrendText({ t }) {
 function OutlookBadge({ outlook }) {
   if (outlook.bucket === 'already') return <Bd color={G} bg="#dcfce7">이미 충족</Bd>
   if (outlook.bucket === 'tenureShort') return <Bd color="#64748b" bg="#f1f5f9">연차 미달</Bd>
+  if (outlook.bucket === 'lateJoin') return <Bd color="#64748b" bg="#f1f5f9">하반기 입사</Bd>
   const o = OUTLOOK[outlook.bucket]
   if (!o) return <span style={{ fontSize: 11, color: '#cbd5e1' }}>—</span>
   return <Bd color={o.color} bg={o.bg}>{o.label}</Bd>
