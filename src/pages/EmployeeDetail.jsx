@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../lib/auth'
 import { GRADE_COLOR, GRADE_HEIGHT, SIM_GRADE_POINTS, TRACK_LABEL, TRACKS, ORG_LEVEL_LABEL, DEPT_OPTIONS, orgPath, concurrentPostsOf, postLabel, editTransfers, O, P, G, Y, R, B } from '../lib/constants'
-import { deriveEmployee, fetchRankCriteria, fetchLeaveRate } from '../lib/promotion'
+import { deriveEmployee, fetchRankCriteria, fetchLeaveRate, LEAVE_POINTS_ENABLED } from '../lib/promotion'
 import { fetchPendingPointLog, resolvePendingBackfill } from '../lib/pendingPoints'
 import { fetchEvalComments, addEvalComment, deleteEvalComment } from '../lib/evalComments'
 import { fetchNoteEntries, addNoteEntry, deleteNoteEntry } from '../lib/noteEntries'
@@ -169,6 +169,7 @@ export default function EmployeeDetail() {
             {view.leave_start_date && (
               <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <span>🌿 휴직 {view.leave_start_date} ~ {view.leave_end_date || '(진행중)'}</span>
+                {!LEAVE_POINTS_ENABLED && <span>휴직기간은 포인트·연차에 반영하지 않음 (복직 후 재정산)</span>}
                 {emp.leaveYears > 0 && (
                   <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#64748b' }}>
                     <input type="checkbox" checked={includeLeave} onChange={(ev) => setIncludeLeave(ev.target.checked)} />

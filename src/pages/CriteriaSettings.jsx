@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { OFFICE_RANKS, RESEARCH_RANKS, G } from '../lib/constants'
 import { crd, thS, tdS, inp, Loading, ErrorBox, btnPrimary } from '../components/ui'
+import { LEAVE_POINTS_ENABLED } from '../lib/promotion'
 
 const ORDER = [...OFFICE_RANKS, ...RESEARCH_RANKS]
 
@@ -76,6 +77,9 @@ export default function CriteriaSettings() {
       {notice && <div style={{ ...crd, borderColor: '#bbf7d0', background: '#f0fdf4', color: '#166534', fontSize: 12 }}>{notice}</div>}
       <div style={crd}>
         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>휴직 요율 (직급 무관, 전체 공통)</div>
+        {!LEAVE_POINTS_ENABLED && (
+          <div style={{ fontSize: 12, color: '#b45309', marginBottom: 10 }}>⚠️ 현재 휴직기간 포인트는 계산에 반영하지 않습니다 (복직 후 재정산). 이 요율은 나중에 다시 반영할 때 쓰입니다.</div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 12, color: '#64748b' }}>휴직 1년당</span>
           <input style={{ ...inp, width: 90 }} type="number" min="0" step="0.5" value={leaveRate} onChange={(e) => setLeaveRate(e.target.value)} />

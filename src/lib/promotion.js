@@ -103,6 +103,9 @@ export const CATEGORIES = [
   { key: '임원', track: null, test: (e) => !TRACKED_RANKS.has(baseRank(e.rank)) },
 ]
 
+// 휴직기간 포인트·연차 반영 여부 (false = 휴직자는 휴직기간을 포인트·체류연한에 넣지 않음)
+export const LEAVE_POINTS_ENABLED = false
+
 // employee: employees 테이블 row, evaluations: 해당 직원의 evaluations rows, rankCriteriaMap: fetchRankCriteria() 결과
 export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate = 6) {
   const evalWindow = markRecentEvals(evaluations, employee.level)
@@ -117,7 +120,9 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   const backfillPts = hasCriteria ? computeBackfill(employee.level, R, rc, employee.backfill_full_tenure) : 0
   // 휴직: 평가 없이 연차당 무조건 6P(직급 기준점수와 무관) + 체류연한에도 그대로 합산
   // (경력직/평가 인정포인트와 별개 항목이라 겹쳐 계산되지 않음 — computeBackfill은 employee.level만 보고 계산됨)
-  const leaveYears = Math.max(0, employee.leave_years || 0)
+  // 2026.12.08 결정: 휴직기간 포인트·연차는 당분간 계산에 넣지 않음 — 복직 후 따로 재정산.
+  // 휴직 기간 값(leave_years)은 DB에 그대로 두어서, 나중에 LEAVE_POINTS_ENABLED만 true로 바꾸면 다시 반영됨.
+  const leaveYears = LEAVE_POINTS_ENABLED ? Math.max(0, employee.leave_years || 0) : 0
   const leavePts = Math.round(leaveYears * (leaveRate || 0) * 10) / 10
   const effectiveLevel = (employee.level || 0) + leaveYears
   // 지금 시점에 실제로 휴직 중인지 — 시작일은 지났고, 종료일이 없거나(진행중) 아직 안 지났으면 휴직 중
