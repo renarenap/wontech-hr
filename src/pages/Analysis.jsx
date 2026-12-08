@@ -101,8 +101,7 @@ export default function Analysis() {
     const cat = CATEGORIES.find((c) => c.key === category)
     return rows.filter((e) => (!cat || cat.test(e)) && (dept === 'all' || (e.dept || NO_DEPT) === dept))
   }, [rows, category, dept])
-  // 휴직 중인 직원은 복직 후 포인트를 재정산해야 해서 고과 분석(우수자·주의·본부 요약)에서는 숨김
-  // (올해 승진 예상 탭은 '휴직중' 칸으로만 따로 집계)
+  // 휴직 중인 직원은 복직 후 포인트를 재정산해야 해서 상세 분석 전체에서 숨김 — 휴직 종료일이 지나면 자동으로 다시 나옴
   const active = useMemo(() => scoped && scoped.filter((e) => !e.onLeaveNow), [scoped])
 
   if (error) return <ErrorBox error={error} />
@@ -151,7 +150,7 @@ export default function Analysis() {
 
       {section === 'outlook' && (
         <OutlookSection
-          rows={scoped} period={period} goTo={goTo}
+          rows={active} period={period} goTo={goTo}
           grade={outlookGrade} setGrade={setOutlookGrade} includeAlready={includeAlready} setIncludeAlready={setIncludeAlready}
           includeExec={includeExec} setIncludeExec={setIncludeExec}
         />
@@ -521,7 +520,6 @@ function OutlookSection({ rows, period, grade, setGrade, includeAlready, setIncl
           { v: count('no'), l: OUTLOOK.no.label, c: OUTLOOK.no.color },
           { v: count('tenureShort'), l: '연차 미달 (올해 대상 아님)', c: '#64748b' },
           { v: count('lateJoin'), l: `올해 하반기 입사 (${lateJoinCutoff(period).slice(5).replace('-', '/')} 이후, 제외)`, c: '#64748b' },
-          { v: count('onLeave'), l: '휴직중 (예측 제외)', c: '#0d9488' },
         ]}
       />
       <div style={crd}>
