@@ -555,6 +555,13 @@ function TransfersCard() {
   const [list, setList] = useState(null)
   const [error, setError] = useState(null)
 
+  const [draftCount, setDraftCount] = useState(0)
+  useEffect(() => {
+    // 캡처에서 읽어 둔 임시 발령(입력 대기) 건수 — 테이블이 없으면(마이그레이션 전) 조용히 0
+    supabase.from('hr_order_drafts').select('id', { count: 'exact', head: true }).eq('status', '임시')
+      .then(({ count, error: err }) => setDraftCount(err ? 0 : count || 0))
+  }, [])
+
   useEffect(() => {
     supabase.from('transfers').select('id, name, type, from_value, to_value, rank, effective_date, status')
       .neq('status', '반려').order('effective_date', { ascending: false }).limit(8)
@@ -568,6 +575,11 @@ function TransfersCard() {
         <div style={cardTitle}>📌 인사발령사항</div>
         <button style={linkBtn} onClick={() => navigate('/transfer')}>전체 보기 →</button>
       </div>
+      {draftCount > 0 && (
+        <div onClick={() => navigate('/transfer')} style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, color: O, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '8px 12px', marginBottom: 8 }}>
+          📝 입력 대기 중인 임시 발령 {draftCount}건 — 눌러서 입력하기 →
+        </div>
+      )}
       {error ? <div style={{ fontSize: 12, color: R }}>불러오지 못했습니다: {error.message}</div>
         : !list ? <Loading />
         : list.length === 0 ? <EmptyState label="최근 발령이 없습니다" />

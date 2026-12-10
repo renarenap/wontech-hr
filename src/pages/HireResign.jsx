@@ -257,7 +257,7 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
   const [customDept, setCustomDept] = useState('')
   const [team, setTeam] = useState('')
   const [customTeam, setCustomTeam] = useState('')
-  const [joinDate, setJoinDate] = useState('')
+  const [joinDate, setJoinDate] = useState(initial.join_date || '')
   const [rank, setRank] = useState(initial.rank || '')
   const [track, setTrack] = useState(initial.track || '')
   const [role, setRole] = useState(initial.role || '팀원')
@@ -552,11 +552,11 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
 }
 
 // ═══ 퇴사자 등록 ═══
-function QuickAddResignModal({ onClose, onCreated }) {
+export function QuickAddResignModal({ onClose, onCreated, initial = {} }) {
   const [employees, setEmployees] = useState([])
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initial.name || '')
   const [picked, setPicked] = useState(null)
-  const [lastDay, setLastDay] = useState('')
+  const [lastDay, setLastDay] = useState(initial.last_day || '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 

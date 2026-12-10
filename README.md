@@ -51,6 +51,12 @@ npx supabase functions deploy admin-users
 - 배포 후 앱에서 로그인 → **관리자 → 계정 관리**로 들어가면 바로 사용 가능합니다. (배포 전에는 이 페이지가 오류를 표시합니다.)
 - 코드를 수정하면 `npx supabase functions deploy admin-users`만 다시 실행하면 됩니다.
 
+### 인사명령 캡처 판독 (무료, 서버 설정 없음)
+
+발령 화면의 **📷 인사명령 캡처 분석**은 브라우저 안에서 무료 OCR(tesseract.js)로 글자를 읽고, [src/lib/hrOrderOcr.js](src/lib/hrOrderOcr.js)가 호수·날짜·이름·직급·발령 유형을 최대한 뽑아 표로 채웁니다. 결과는 사용자가 확인·수정한 뒤 임시 발령으로 저장합니다. 처음 한 번은 한글 판독 데이터를 인터넷에서 받아와서 조금 걸립니다.
+
+- 필요한 설정: Supabase SQL Editor에서 `supabase/migrations/2026-12-10_hr_order_drafts.sql` 한 번 실행 (임시 발령 테이블 + 발령 호수 칸)
+
 ## 4. GitHub 저장소 연결 & 배포 (완료됨 — 참고용)
 
 - 저장소: https://github.com/renarenap/wontech-hr (연결 완료)
