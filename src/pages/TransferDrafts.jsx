@@ -11,6 +11,20 @@ const TYPE_COLOR = { 입사: [G, '#dcfce7'], 퇴사: [R, '#fee2e2'] }
 const isMissingTable = (err) => !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|schema cache/i.test(err.message || ''))
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
+// 이미 발령 처리된(기 발령) 건 → 직원 데이터는 건드리지 않고 발령 이력(transfers)에만 승인완료로 남김
+export async function saveAsHistory(items) {
+  const missing = items.find((d) => !isDate(d.effective_date))
+  if (missing) return { error: { message: `${missing.name}: 발령일이 있어야 이력으로 남길 수 있어요.` } }
+  const names = [...new Set(items.map((d) => d.name.trim()))]
+  const { data: emps } = await supabase.from('employees').select('id,name').in('name', names)
+  const idOf = (n) => { const m = (emps || []).filter((e) => e.name === n); return m.length === 1 ? m[0].id : null }
+  return supabase.from('transfers').insert(items.map((d) => ({
+    name: d.name.trim(), type: d.type || '기타', rank: d.rank || null,
+    from_value: d.from_value || '—', to_value: d.to_value || '—', effective_date: d.effective_date,
+    status: '승인완료', employee_id: idOf(d.name.trim()), ...(d.order_no ? { order_no: d.order_no } : {}),
+  })))
+}
+
 function MigrationNotice() {
   return (
     <div style={{ fontSize: 12, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '10px 12px', lineHeight: 1.6 }}>
@@ -20,7 +34,7 @@ function MigrationNotice() {
 }
 
 // ═══ 임시 발령 목록 (발령 화면 상단) ═══
-export function OrderDrafts({ onOpen }) {
+export function OrderDrafts({ onOpen, onHistory }) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
 
@@ -36,6 +50,12 @@ export function OrderDrafts({ onOpen }) {
     await supabase.from('hr_order_drafts').delete().eq('id', d.id)
     load()
   }
+  const toHistory = async (d) => {
+    const { error: err } = await saveAsHistory([d])
+    if (err) return window.alert(err.message)
+    await supabase.from('hr_order_drafts').update({ status: '반영완료' }).eq('id', d.id)
+    load(); onHistory?.()
+  }
   const groups = new Map()
   rows.forEach((d) => { const k = d.order_no || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d) })
 
@@ -44,7 +64,7 @@ export function OrderDrafts({ onOpen }) {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
         <div style={{ fontSize: 15, fontWeight: 700 }}>📝 입력 대기 중인 임시 발령</div>
         <span style={{ fontSize: 12, color: O, fontWeight: 700 }}>{rows.length}건</span>
-        <span style={{ fontSize: 11, color: '#94a3b8' }}>“입력하기”를 누르면 내용이 채워진 입력창이 열려요. 저장하면 목록에서 빠집니다.</span>
+        <span style={{ fontSize: 11, color: '#94a3b8' }}>“입력하기”는 내용이 채워진 입력창을 열고, 이미 처리된 건은 “이력만 저장”으로 발령 이력에만 남겨요.</span>
       </div>
       {[...groups.entries()].map(([no, items]) => (
         <div key={no || '__none__'} style={{ marginBottom: 10 }}>
@@ -63,8 +83,9 @@ export function OrderDrafts({ onOpen }) {
                       {d.from_value || d.to_value ? <>{d.from_value || '—'} → <b style={{ color: '#334155' }}>{d.to_value || '—'}</b></> : (d.note || '')}
                     </td>
                     <td style={{ ...tdS, width: 90 }}>{d.effective_date || <span style={{ color: R }}>날짜 없음</span>}</td>
-                    <td style={{ ...tdS, width: 130, textAlign: 'right' }}>
+                    <td style={{ ...tdS, width: 210, textAlign: 'right' }}>
                       <button style={{ ...btnPrimary, padding: '5px 10px', fontSize: 11 }} onClick={() => onOpen(d)}>입력하기</button>
+                      <button style={{ ...btnGhost, padding: '5px 8px', fontSize: 11, marginLeft: 4 }} title="이미 발령 처리된 건 — 직원 정보는 그대로 두고 발령 이력에만 남김" onClick={() => toHistory(d)}>이력만 저장</button>
                       <button style={{ ...btnGhost, padding: '5px 8px', fontSize: 11, marginLeft: 4 }} onClick={() => remove(d)}>삭제</button>
                     </td>
                   </tr>
@@ -151,8 +172,13 @@ export function CaptureModal({ onClose, onSaved }) {
     const picked = rows.filter((r) => r.include && r.name.trim())
     if (!picked.length) return setErr('저장할 항목을 하나 이상 선택해 주세요.')
     setBusy(true); setErr('')
-    const { error } = await supabase.from('hr_order_drafts').insert(picked.map(({ include, ...r }) => ({
-      ...r, name: r.name.trim(),
+    const done = picked.filter((r) => r.history)
+    if (done.length) {
+      const { error: hErr } = await saveAsHistory(done)
+      if (hErr) { setBusy(false); return setErr(`기 발령 이력 저장 실패: ${hErr.message}`) }
+    }
+    const { error } = await supabase.from('hr_order_drafts').insert(picked.map(({ include, history, ...r }) => ({
+      ...r, name: r.name.trim(), status: history ? '반영완료' : '임시',
       order_no: r.order_no || null, order_date: r.order_date || null, rank: r.rank || null,
       from_value: r.from_value || null, to_value: r.to_value || null, effective_date: r.effective_date || null, note: r.note || null,
     })))
@@ -193,14 +219,15 @@ export function CaptureModal({ onClose, onSaved }) {
         </>
       ) : (
         <>
-          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>자동 판독은 틀릴 수 있어요. 아래 <b>읽어낸 글자</b>와 비교해 틀린 칸은 고치고, 빠진 사람은 <b>+ 줄 추가</b>로 넣어 주세요. 체크한 항목만 <b>임시 발령</b>으로 저장됩니다.</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>자동 판독은 틀릴 수 있어요. 아래 <b>읽어낸 글자</b>와 비교해 틀린 칸은 고치고, 빠진 사람은 <b>+ 줄 추가</b>로 넣어 주세요. 체크한 항목만 <b>임시 발령</b>으로 저장되고, <b>기 발령</b>에 체크한 건 입력 대기 없이 <b>발령 이력</b>에만 남습니다.</div>
           <div style={{ overflowX: 'auto', marginBottom: 12 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr>{['', '호수', '이름', '직급', '유형', '변경 전', '변경 후', '발령일', '메모'].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
+              <thead><tr>{['', '기 발령', '호수', '이름', '직급', '유형', '변경 전', '변경 후', '발령일', '메모'].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i} style={{ opacity: r.include ? 1 : 0.4 }}>
                     <td style={tdS}><input type="checkbox" checked={r.include} onChange={(e) => setRow(i, 'include', e.target.checked)} /></td>
+                    <td style={{ ...tdS, textAlign: 'center' }} title="이미 발령 처리된 건 — 입력 대기 없이 발령 이력에만 남김"><input type="checkbox" checked={!!r.history} onChange={(e) => setRow(i, 'history', e.target.checked)} /></td>
                     <td style={tdS}><input style={{ ...cell, width: 90 }} value={r.order_no} onChange={(e) => setRow(i, 'order_no', e.target.value)} /></td>
                     <td style={tdS}><input style={{ ...cell, width: 70 }} value={r.name} onChange={(e) => setRow(i, 'name', e.target.value)} /></td>
                     <td style={tdS}><input style={{ ...cell, width: 80 }} value={r.rank} onChange={(e) => setRow(i, 'rank', e.target.value)} /></td>
@@ -230,7 +257,7 @@ export function CaptureModal({ onClose, onSaved }) {
             <button style={btnGhost} onClick={() => setRows(null)}>← 캡처 다시 고르기</button>
             <div style={{ display: 'flex', gap: 8 }}>
               <button style={btnGhost} onClick={onClose}>취소</button>
-              <button style={btnPrimary} onClick={save} disabled={busy}>{busy ? '저장 중…' : `임시 발령 ${rows.filter((r) => r.include).length}건 저장`}</button>
+              <button style={btnPrimary} onClick={save} disabled={busy}>{busy ? '저장 중…' : (() => { const p = rows.filter((r) => r.include); const h = p.filter((r) => r.history).length; return h ? `임시 ${p.length - h}건 · 이력 ${h}건 저장` : `임시 발령 ${p.length}건 저장` })()}</button>
             </div>
           </div>
         </>
