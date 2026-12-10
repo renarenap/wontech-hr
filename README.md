@@ -51,6 +51,18 @@ npx supabase functions deploy admin-users
 - 배포 후 앱에서 로그인 → **관리자 → 계정 관리**로 들어가면 바로 사용 가능합니다. (배포 전에는 이 페이지가 오류를 표시합니다.)
 - 코드를 수정하면 `npx supabase functions deploy admin-users`만 다시 실행하면 됩니다.
 
+### 인사명령 캡처 분석(parse-hr-order) 배포
+
+발령 화면의 **📷 인사명령 캡처 분석**은 [supabase/functions/parse-hr-order/index.ts](supabase/functions/parse-hr-order/index.ts)가 캡처를 Claude API로 판독합니다. Anthropic API 키(https://console.anthropic.com 에서 발급, 유료)는 이 함수의 시크릿으로만 저장되고 브라우저에는 노출되지 않습니다.
+
+1. Supabase SQL Editor에서 `supabase/migrations/2026-12-10_hr_order_drafts.sql` 실행 (임시 발령 테이블 + 발령 호수 칸)
+2. 아래 실행 (login/link는 위에서 이미 했으면 생략)
+
+```bash
+npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+npx supabase functions deploy parse-hr-order
+```
+
 ## 4. GitHub 저장소 연결 & 배포 (완료됨 — 참고용)
 
 - 저장소: https://github.com/renarenap/wontech-hr (연결 완료)

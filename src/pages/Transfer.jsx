@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
+import { QuickAddHireModal, QuickAddResignModal } from './HireResign'
+import { OrderDrafts, CaptureModal } from './TransferDrafts'
 import { P, G, O, Y, R, B, DEPT_OPTIONS, ORG_LEVEL_LABEL, ORG_HEAD_ROLES, orgPath, concurrentPostsOf, postLabel } from '../lib/constants'
 import { Bd, KpiRow, LocationBadges, crd, thS, tdS, inp, Loading, ErrorBox, EmptyState, Modal, field, label as lbl, btnPrimary, btnGhost, AddButton, CascadeSelect } from '../components/ui'
 
@@ -70,7 +72,11 @@ export default function Transfer() {
   const [list, setList] = useState(null)
   const [error, setError] = useState(null)
   const [f, setF] = useState('all')
+  const [byOrder, setByOrder] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
+  const [showCapture, setShowCapture] = useState(false)
+  const [draftKey, setDraftKey] = useState(0)
+  const [working, setWorking] = useState(null) // 지금 입력 중인 임시 발령
 
   const load = async () => {
     const { data, error } = await supabase.from('transfers').select('*').order('effective_date', { ascending: false })
@@ -87,56 +93,107 @@ export default function Transfer() {
     setList(list.filter((x) => x.id !== t.id))
   }
 
+  // 임시 발령 입력을 끝내면 그 임시 항목은 반영완료로
+  const finishDraft = async () => {
+    const d = working
+    setWorking(null)
+    if (d) await supabase.from('hr_order_drafts').update({ status: '반영완료' }).eq('id', d.id)
+    setDraftKey((k) => k + 1)
+    load()
+  }
+
   if (error) return <ErrorBox error={error} />
   if (!list) return <Loading />
 
   const filtered = list.filter((t) => f === 'all' || t.type === f)
+  // 인사명령 호수별 묶음 — 호수 없는 건 맨 뒤
+  const orderGroups = (() => {
+    const m = new Map()
+    filtered.forEach((t) => { const k = t.order_no || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(t) })
+    return [...m.entries()].sort(([a, x], [b, y]) => (!a ? 1 : !b ? -1 : (y[0].effective_date || '').localeCompare(x[0].effective_date || '') || b.localeCompare(a)))
+  })()
+
+  const renderTable = (rows) => (
+    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <thead><tr>{['이름', '유형', '변경 전', '→', '변경 후', '직급', '발령일', '호수', '상태', ''].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
+      <tbody>
+        {rows.map((t) => {
+          const tp = TYPE_CFG[t.type] || TYPE_CFG['부서이동']
+          const st = STATUS_CFG[t.status] || STATUS_CFG['승인대기']
+          return (
+            <tr key={t.id}
+              onMouseEnter={(ev) => (ev.currentTarget.style.background = '#f8fafc')}
+              onMouseLeave={(ev) => (ev.currentTarget.style.background = 'transparent')}>
+              <td style={{ ...tdS, fontWeight: 600 }}>{t.name}</td>
+              <td style={tdS}><Bd color={tp.c} bg={tp.bg}>{t.type}</Bd></td>
+              <td style={{ ...tdS, color: '#64748b' }}>{t.from_value}</td>
+              <td style={{ ...tdS, fontSize: 16, color: O }}>→</td>
+              <td style={{ ...tdS, fontWeight: 600, color: P }}>{t.to_value}</td>
+              <td style={tdS}>{t.rank}</td>
+              <td style={tdS}>{t.effective_date}</td>
+              <td style={{ ...tdS, color: '#64748b' }}>{t.order_no || '—'}</td>
+              <td style={tdS}><Bd color={st.c} bg={st.bg}>{t.status}</Bd></td>
+              <td style={tdS}><button style={{ ...btnGhost, padding: '4px 9px', fontSize: 11 }} onClick={() => remove(t)}>삭제</button></td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
 
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
-        <select style={{ ...inp, cursor: 'pointer' }} value={f} onChange={(e) => setF(e.target.value)}>
-          <option value="all">전체 유형</option>
-          {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <AddButton onClick={() => setShowAdd(true)}>+ 발령 추가</AddButton>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <select style={{ ...inp, cursor: 'pointer' }} value={f} onChange={(e) => setF(e.target.value)}>
+            <option value="all">전체 유형</option>
+            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <div style={{ display: 'flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+            {[[false, '전체 목록'], [true, '호수별 보기']].map(([v, l]) => (
+              <button key={l} onClick={() => setByOrder(v)} style={{ border: 'none', padding: '7px 12px', fontSize: 12, cursor: 'pointer', background: byOrder === v ? O : '#fff', color: byOrder === v ? '#fff' : '#64748b', fontWeight: byOrder === v ? 700 : 400 }}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button style={btnGhost} onClick={() => setShowCapture(true)}>📷 인사명령 캡처 분석</button>
+          <AddButton onClick={() => setShowAdd(true)}>+ 발령 추가</AddButton>
+        </div>
       </div>
+      <OrderDrafts key={draftKey} onOpen={setWorking} />
       <KpiRow items={[
         { v: list.length, l: '발령 건수', c: P },
         { v: list.filter((t) => t.type === '승진').length, l: '승진', c: G },
         { v: list.filter((t) => t.type === '부서이동').length, l: '부서이동', c: B },
         { v: list.filter((t) => t.status === '승인대기').length, l: '승인 대기', c: Y },
       ]} />
-      <div style={crd}>
-        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>발령 현황</div>
-        {filtered.length === 0 ? <EmptyState /> : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr>{['이름', '유형', '변경 전', '→', '변경 후', '직급', '발령일', '상태', ''].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
-            <tbody>
-              {filtered.map((t) => {
-                const tp = TYPE_CFG[t.type] || TYPE_CFG['부서이동']
-                const st = STATUS_CFG[t.status] || STATUS_CFG['승인대기']
-                return (
-                  <tr key={t.id}
-                    onMouseEnter={(ev) => (ev.currentTarget.style.background = '#f8fafc')}
-                    onMouseLeave={(ev) => (ev.currentTarget.style.background = 'transparent')}>
-                    <td style={{ ...tdS, fontWeight: 600 }}>{t.name}</td>
-                    <td style={tdS}><Bd color={tp.c} bg={tp.bg}>{t.type}</Bd></td>
-                    <td style={{ ...tdS, color: '#64748b' }}>{t.from_value}</td>
-                    <td style={{ ...tdS, fontSize: 16, color: O }}>→</td>
-                    <td style={{ ...tdS, fontWeight: 600, color: P }}>{t.to_value}</td>
-                    <td style={tdS}>{t.rank}</td>
-                    <td style={tdS}>{t.effective_date}</td>
-                    <td style={tdS}><Bd color={st.c} bg={st.bg}>{t.status}</Bd></td>
-                    <td style={tdS}><button style={{ ...btnGhost, padding: '4px 9px', fontSize: 11 }} onClick={() => remove(t)}>삭제</button></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {byOrder ? (
+        filtered.length === 0 ? <div style={crd}><EmptyState /></div> : orderGroups.map(([no, rows]) => (
+          <div key={no || '__none__'} style={crd}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{no ? `📄 인사명령 ${no}` : '호수 미기재'}</div>
+              <span style={{ fontSize: 12, color: '#94a3b8' }}>{rows.length}건{no && rows[0].effective_date ? ` · ${rows[0].effective_date}` : ''}</span>
+            </div>
+            {renderTable(rows)}
+          </div>
+        ))
+      ) : (
+        <div style={crd}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>발령 현황</div>
+          {filtered.length === 0 ? <EmptyState /> : renderTable(filtered)}
+        </div>
+      )}
       {showAdd && <AddTransferModal onClose={() => setShowAdd(false)} onCreated={() => { setShowAdd(false); load() }} />}
+      {showCapture && <CaptureModal onClose={() => setShowCapture(false)} onSaved={() => { setShowCapture(false); setDraftKey((k) => k + 1) }} />}
+      {working && working.type === '입사' && (
+        <QuickAddHireModal initial={{ name: working.name, rank: working.rank || '', join_date: working.effective_date || '' }} onClose={() => setWorking(null)} onCreated={finishDraft} />
+      )}
+      {working && working.type === '퇴사' && (
+        <QuickAddResignModal initial={{ name: working.name, last_day: working.effective_date || '' }} onClose={() => setWorking(null)} onCreated={finishDraft} />
+      )}
+      {working && working.type !== '입사' && working.type !== '퇴사' && (
+        <AddTransferModal initial={working} onClose={() => setWorking(null)} onCreated={finishDraft} />
+      )}
     </div>
   )
 }
@@ -153,10 +210,12 @@ function monthsBetween(startStr, endStr) {
   return Math.max(0, months)
 }
 
-function AddTransferModal({ onClose, onCreated }) {
+export function AddTransferModal({ onClose, onCreated, initial = {} }) {
+  const initType = TYPES.includes(initial.type) ? initial.type : '부서이동'
   const [form, setForm] = useState({
-    name: '', type: '부서이동', from_value: '', to_value: '', rank: '', effective_date: '', status: '승인대기',
-    leave_start: '', leave_end: '',
+    name: initial.name || '', type: initType, from_value: initial.from_value || '', to_value: initType === '휴직' ? '' : initial.to_value || '',
+    rank: initial.rank || '', effective_date: initial.effective_date || '', status: '승인대기',
+    leave_start: initType === '휴직' ? initial.effective_date || '' : '', leave_end: '', order_no: initial.order_no || '',
   })
   const [employees, setEmployees] = useState([])
   const [picked, setPicked] = useState(null)
@@ -166,7 +225,7 @@ function AddTransferModal({ onClose, onCreated }) {
   const [applyOrg, setApplyOrg] = useState(true)
   const [postRole, setPostRole] = useState('') // 겸직 발령일 때 겸직 직책
   const [newRole, setNewRole] = useState('') // 보직발령·직책변경일 때 새 직책
-  const [orgQuery, setOrgQuery] = useState('') // "변경 후" 소속 검색어
+  const [orgQuery, setOrgQuery] = useState(initial.to_value && initType !== '휴직' ? initial.to_value.replace(/[·(),]/g, ' ').replace(/\s+/g, ' ').trim() : '') // "변경 후" 소속 검색어
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -175,6 +234,15 @@ function AddTransferModal({ onClose, onCreated }) {
     // concurrent_posts는 마이그레이션 전엔 컬럼이 없을 수 있어서 '*'로 가져옴
     supabase.from('employees').select('*').order('name').then(({ data }) => setEmployees(data || []))
   }, [])
+
+  // 캡처에서 가져온 이름이 명단에 딱 한 명 있으면 자동으로 그 직원 선택
+  const [autoPicked, setAutoPicked] = useState(false)
+  useEffect(() => {
+    if (autoPicked || !initial.name || !employees.length) return
+    setAutoPicked(true)
+    const same = employees.filter((e) => e.name === initial.name.trim())
+    if (same.length === 1) pick(same[0])
+  }, [employees]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toVal = (k) => (to[k] === '__custom__' ? toCustom[k].trim() : to[k]) || null
   const toOrg = { division: toVal('division'), dept: toVal('dept'), team: toVal('team') }
@@ -239,8 +307,9 @@ function AddTransferModal({ onClose, onCreated }) {
       : isMove ? { ...form, to_value: orgPath(toOrg) }
       : isRole ? { ...form, to_value: roleLabel(toOrg, newRole) }
       : isPost ? { ...form, from_value: orgPath(picked || {}) || form.from_value || '—', to_value: postLabel({ ...toOrg, role: postRole }) } : form
-    const { leave_start, leave_end, ...rest } = payload
-    const { error } = await supabase.from('transfers').insert({ ...rest, employee_id: picked?.id || null })
+    const { leave_start, leave_end, order_no, ...rest } = payload
+    // order_no(인사명령 호수)는 입력했을 때만 보냄 — 마이그레이션 전이라 칸이 없어도 나머지 발령 등록은 되게
+    const { error } = await supabase.from('transfers').insert({ ...rest, ...(order_no?.trim() ? { order_no: order_no.trim() } : {}), employee_id: picked?.id || null })
     if (error) { setSaving(false); setError(error.message); return }
 
     // 휴직 발령이고 명단에 있는 직원이면, 발령 기록만 남기는 게 아니라 실제 직원 데이터(휴직 시작·종료일 +
@@ -417,7 +486,9 @@ function AddTransferModal({ onClose, onCreated }) {
         )}
         <div style={{ display: 'flex', gap: 8 }}>
           <div style={{ flex: 1 }}><label style={lbl}>발령일</label><input style={field} type="date" required value={form.effective_date} onChange={set('effective_date')} /></div>
+          <div style={{ flex: 1 }}><label style={lbl}>인사명령 호수</label><input style={field} value={form.order_no} onChange={set('order_no')} placeholder="예: 2026-045호" /></div>
         </div>
+        {initial.note && <div style={{ fontSize: 11, color: '#64748b', background: '#f8fafc', borderRadius: 6, padding: '6px 10px', marginBottom: 10 }}>📎 캡처 메모: {initial.note}</div>}
         <label style={lbl}>상태</label>
         <select style={field} value={form.status} onChange={set('status')}>
           <option value="승인대기">승인대기</option><option value="승인완료">승인완료</option><option value="반려">반려</option>
