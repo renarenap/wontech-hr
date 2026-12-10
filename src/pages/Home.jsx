@@ -45,20 +45,21 @@ const fmtRange = (s) => {
   return s.end_date && s.end_date !== s.start_date ? `${md(s.start_date)} ~ ${md(s.end_date)}` : md(s.start_date)
 }
 
-// ═══ 왼쪽: 인사 스케줄 ═══
-function ScheduleCard() {
-  const navigate = useNavigate()
-  const [list, setList] = useState(null)
+// 연간 HR 흐름(매년 반복되는 월별 일정)은 hr_schedule에 category='연간'으로 저장 — 연도 무관이라 start_date는 2000-MM-01 고정
+const FLOW_CATEGORY = '연간'
+const FLOW_YEAR = '2000'
+
+// 인사 스케줄 + 미니 달력이 같이 쓰는 데이터 (수동 일정 + 입·퇴사 자동 일정)
+function useScheduleData() {
+  const [rows, setRows] = useState(null)
   const [autoItems, setAutoItems] = useState([])
   const [error, setError] = useState(null)
-  const [showPast, setShowPast] = useState(false)
-  const [editing, setEditing] = useState(null) // null | {} (새 일정) | row
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
-    supabase.from('hr_schedule').select('*').order('start_date').then(({ data, error: err }) => {
+    supabase.from('hr_schedule').select('*').order('start_date').order('created_at').then(({ data, error: err }) => {
       if (err) setError(err)
-      else { setError(null); setList(data || []) }
+      else { setError(null); setRows(data || []) }
     })
   }, [refresh])
 
@@ -69,18 +70,29 @@ function ScheduleCard() {
       supabase.from('resignations').select('id, name, rank, division, dept, team, last_day'),
     ]).then(([h, r]) => {
       const hires = (h.data || []).filter((x) => x.join_date).map((x) => ({
-        id: `hire-${x.id}`, auto: true, category: '입사', start_date: x.join_date,
+        id: `hire-${x.id}`, auto: true, category: '입사', start_date: x.join_date, name: x.name,
         title: `${x.name}${x.rank ? ` ${x.rank}` : ''} 입사${x.status && x.status !== '입사확정' ? ` (${x.status})` : ''}`,
         memo: orgText(x),
       }))
       const resigns = (r.data || []).filter((x) => x.last_day).map((x) => ({
-        id: `resign-${x.id}`, auto: true, category: '퇴사', start_date: x.last_day,
+        id: `resign-${x.id}`, auto: true, category: '퇴사', start_date: x.last_day, name: x.name,
         title: `${x.name}${x.rank ? ` ${x.rank}` : ''} 퇴사 (최종근무일)`,
         memo: orgText(x),
       }))
       setAutoItems([...hires, ...resigns])
     })
   }, [])
+
+  const list = useMemo(() => (rows ? rows.filter((s) => s.category !== FLOW_CATEGORY) : null), [rows])
+  const flow = useMemo(() => (rows ? rows.filter((s) => s.category === FLOW_CATEGORY) : null), [rows])
+  return { list, flow, autoItems, error, reload: () => setRefresh((k) => k + 1) }
+}
+
+// ═══ 왼쪽 ①: 인사 스케줄 ═══
+function ScheduleCard({ list, autoItems, error, reload }) {
+  const navigate = useNavigate()
+  const [showPast, setShowPast] = useState(false)
+  const [editing, setEditing] = useState(null) // null | {} (새 일정) | row
 
   const today = todayStr()
   const { upcoming, past } = useMemo(() => {
@@ -92,7 +104,7 @@ function ScheduleCard() {
   const shown = showPast ? past : upcoming
 
   return (
-    <div style={{ ...crd, marginBottom: 0, height: '100%', boxSizing: 'border-box' }}>
+    <div style={crd}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div style={cardTitle}>🗓️ 인사 스케줄</div>
         {!error && (
@@ -134,7 +146,7 @@ function ScheduleCard() {
           </div>
         ))}
 
-      {editing && <ScheduleModal row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setRefresh((k) => k + 1) }} />}
+      {editing && <ScheduleModal row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />}
     </div>
   )
 }
@@ -192,6 +204,217 @@ function ScheduleModal({ row, onClose, onSaved }) {
         </div>
       </div>
     </Modal>
+  )
+}
+
+// ═══ 왼쪽 ②: 연간 HR 흐름도 (월별 반복 일정 — 예: 1월 시무식) ═══
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
+const flowMonth = (s) => Number(s.start_date.slice(5, 7))
+
+function FlowCard({ flow, error, reload }) {
+  const [editMonth, setEditMonth] = useState(null)
+  const curMonth = new Date().getMonth() + 1
+  const byMonth = useMemo(() => {
+    const m = {}
+    ;(flow || []).forEach((s) => { (m[flowMonth(s)] = m[flowMonth(s)] || []).push(s) })
+    return m
+  }, [flow])
+
+  return (
+    <div style={crd}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div style={cardTitle}>🔁 연간 HR 흐름</div>
+        <span style={{ fontSize: 11, color: '#94a3b8' }}>월을 눌러 일정을 추가·수정</span>
+      </div>
+      {isMissingTable(error) ? <MigrationNotice />
+        : error ? <div style={{ fontSize: 12, color: R }}>불러오지 못했습니다: {error.message}</div>
+        : !flow ? <Loading />
+        : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', rowGap: 10 }}>
+            {MONTHS.map((m) => {
+              const items = byMonth[m] || []
+              const isCur = m === curMonth
+              return (
+                <div key={m} style={{ display: 'flex', alignItems: 'stretch' }}>
+                  <div
+                    onClick={() => setEditMonth(m)} title={`${m}월 일정 편집`}
+                    style={{
+                      flex: 1, minWidth: 0, cursor: 'pointer', borderRadius: 8, padding: '8px 8px 10px', minHeight: 64,
+                      border: `1px solid ${isCur ? O : '#e2e8f0'}`, background: isCur ? '#fff7ed' : items.length ? '#fff' : '#f8fafc',
+                    }}
+                  >
+                    <div style={{ fontSize: 12, fontWeight: 800, color: isCur ? O : '#334155', marginBottom: 4 }}>{m}월</div>
+                    {items.length === 0
+                      ? <div style={{ fontSize: 11, color: '#cbd5e1' }}>+ 추가</div>
+                      : items.map((s) => (
+                        <div key={s.id} title={s.memo || s.title} style={{ fontSize: 11, color: '#475569', lineHeight: 1.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>· {s.title}</div>
+                      ))}
+                  </div>
+                  <div style={{ width: 14, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: m % 6 === 0 ? 'transparent' : '#cbd5e1', fontSize: 12, fontWeight: 700 }}>›</div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      {editMonth && <FlowModal month={editMonth} items={byMonth[editMonth] || []} onClose={() => setEditMonth(null)} onChanged={reload} />}
+    </div>
+  )
+}
+
+function FlowModal({ month, items, onClose, onChanged }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+
+  const add = async () => {
+    const title = text.trim()
+    if (!title) return
+    setBusy(true); setErr(null)
+    const { error } = await supabase.from('hr_schedule').insert({ title, category: FLOW_CATEGORY, start_date: `${FLOW_YEAR}-${String(month).padStart(2, '0')}-01` })
+    setBusy(false)
+    if (error) setErr(error.message); else { setText(''); onChanged() }
+  }
+  const remove = async (s) => {
+    if (!window.confirm(`${month}월 "${s.title}"을(를) 삭제할까요?`)) return
+    setBusy(true)
+    const { error } = await supabase.from('hr_schedule').delete().eq('id', s.id)
+    setBusy(false)
+    if (error) setErr(error.message); else onChanged()
+  }
+
+  return (
+    <Modal title={`${month}월 연간 일정`} onClose={onClose} width={400}>
+      {items.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12 }}>아직 등록된 일정이 없습니다.</div> : (
+        <div style={{ marginBottom: 12 }}>
+          {items.map((s) => (
+            <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 10px', border: '1px solid #f1f5f9', borderRadius: 8, marginBottom: 6, fontSize: 13 }}>
+              <span>{s.title}</span>
+              <button style={{ ...linkBtn, color: '#dc2626' }} onClick={() => remove(s)} disabled={busy}>삭제</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <label style={lbl}>일정 추가</label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          style={{ ...field, marginBottom: 0 }} value={text} onChange={(e) => setText(e.target.value)} autoFocus
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) add() }}
+          placeholder={month === 1 ? '예: 시무식' : '예: 정기평가'}
+        />
+        <button style={{ ...btnPrimary, flexShrink: 0 }} onClick={add} disabled={busy || !text.trim()}>추가</button>
+      </div>
+      {err && <div style={{ fontSize: 12, color: R, marginTop: 10 }}>{err}</div>}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+        <button style={btnGhost} onClick={onClose}>닫기</button>
+      </div>
+    </Modal>
+  )
+}
+
+// ═══ 왼쪽 ③: 미니 달력 (입사·퇴사·행사만) ═══
+const CAL_CATS = ['입사', '퇴사', '행사']
+const CAL_CFG = { 입사: AUTO_CFG.입사, 퇴사: AUTO_CFG.퇴사, 행사: CATEGORY_CFG.행사 }
+const pad2 = (v) => String(v).padStart(2, '0')
+
+function MiniCalendar({ list, autoItems }) {
+  const navigate = useNavigate()
+  const now = new Date()
+  const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() })
+  const [picked, setPicked] = useState(null)
+  const today = todayStr()
+
+  // 날짜별 이벤트 (행사는 기간 일정이면 기간 내 모든 날에 표시)
+  const byDay = useMemo(() => {
+    const map = {}
+    const push = (d, e) => { (map[d] = map[d] || []).push(e) }
+    ;[...autoItems, ...(list || []).filter((s) => s.category === '행사')].forEach((s) => {
+      if (!s.end_date || s.end_date <= s.start_date) return push(s.start_date, s)
+      const d = new Date(`${s.start_date}T00:00:00`)
+      const end = new Date(`${s.end_date}T00:00:00`)
+      for (let i = 0; d <= end && i < 62; i += 1, d.setDate(d.getDate() + 1)) {
+        push(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, s)
+      }
+    })
+    return map
+  }, [list, autoItems])
+
+  const first = new Date(ym.y, ym.m, 1)
+  const daysInMonth = new Date(ym.y, ym.m + 1, 0).getDate()
+  const cells = [...Array(first.getDay()).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)]
+  while (cells.length % 7) cells.push(null)
+  const move = (delta) => { setPicked(null); setYm(({ y, m }) => { const d = new Date(y, m + delta, 1); return { y: d.getFullYear(), m: d.getMonth() } }) }
+  const keyOf = (day) => `${ym.y}-${pad2(ym.m + 1)}-${pad2(day)}`
+  const pickedItems = picked ? byDay[picked] || [] : []
+
+  const navBtn = { ...linkBtn, fontSize: 14, padding: '0 6px', color: '#475569' }
+  return (
+    <div style={crd}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={cardTitle}>📅 입·퇴사 / 행사 달력</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <button style={navBtn} onClick={() => move(-1)}>‹</button>
+          <span style={{ fontSize: 13, fontWeight: 700, minWidth: 84, textAlign: 'center' }}>{ym.y}년 {ym.m + 1}월</span>
+          <button style={navBtn} onClick={() => move(1)}>›</button>
+          <button style={{ ...linkBtn, marginLeft: 6, fontSize: 11 }} onClick={() => { setPicked(null); setYm({ y: now.getFullYear(), m: now.getMonth() }) }}>오늘</button>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 8 }}>
+        {CAL_CATS.map((c) => (
+          <span key={c} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#64748b' }}>
+            <span style={{ width: 8, height: 8, borderRadius: 4, background: CAL_CFG[c].c }} />{c}
+          </span>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 2 }}>
+        {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
+          <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 600, color: i === 0 ? R : i === 6 ? B : '#94a3b8', padding: '2px 0 4px' }}>{d}</div>
+        ))}
+        {cells.map((day, i) => {
+          if (!day) return <div key={`e${i}`} />
+          const key = keyOf(day)
+          const evs = byDay[key] || []
+          const isToday = key === today
+          const isPicked = key === picked
+          const dow = i % 7
+          return (
+            <div
+              key={key} onClick={() => evs.length && setPicked(isPicked ? null : key)}
+              title={evs.map((e) => e.title).join('\n') || undefined}
+              style={{
+                minHeight: 52, padding: '3px 4px', borderRadius: 6, cursor: evs.length ? 'pointer' : 'default', overflow: 'hidden',
+                background: isPicked ? '#fff7ed' : evs.length ? '#f8fafc' : '#fff', border: `1px solid ${isPicked ? O : isToday ? '#fdba74' : 'transparent'}`,
+              }}
+            >
+              <div style={{ fontSize: 11, fontWeight: isToday ? 800 : 500, color: isToday ? O : dow === 0 ? R : dow === 6 ? B : '#334155' }}>{day}</div>
+              {evs.slice(0, 2).map((e) => {
+                const c = CAL_CFG[e.category]
+                return (
+                  <div key={e.id} style={{ fontSize: 10, lineHeight: '14px', marginTop: 1, padding: '0 3px', borderRadius: 3, color: c.c, background: c.bg, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {e.auto ? e.name : e.title}
+                  </div>
+                )
+              })}
+              {evs.length > 2 && <div style={{ fontSize: 10, color: '#94a3b8' }}>+{evs.length - 2}</div>}
+            </div>
+          )
+        })}
+      </div>
+      {picked && (
+        <div style={{ marginTop: 10, borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 6 }}>{Number(picked.slice(5, 7))}/{Number(picked.slice(8, 10))}</div>
+          {pickedItems.map((e) => {
+            const c = CAL_CFG[e.category]
+            return (
+              <div key={e.id} onClick={() => e.auto && navigate('/hire-resign')} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', fontSize: 12, cursor: e.auto ? 'pointer' : 'default' }}>
+                <Bd color={c.c} bg={c.bg}>{e.category}</Bd>
+                <span style={{ fontWeight: 600 }}>{e.title}</span>
+                {e.memo && <span style={{ color: '#94a3b8', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.memo}</span>}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -367,9 +590,14 @@ function TransfersCard() {
 }
 
 export default function Home() {
+  const sched = useScheduleData()
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
-      <ScheduleCard />
+      <div>
+        <ScheduleCard list={sched.list} autoItems={sched.autoItems} error={sched.error} reload={sched.reload} />
+        <FlowCard flow={sched.flow} error={sched.error} reload={sched.reload} />
+        <MiniCalendar list={sched.list} autoItems={sched.autoItems} />
+      </div>
       <div>
         <LinksCard />
         <UpdatesCard />
