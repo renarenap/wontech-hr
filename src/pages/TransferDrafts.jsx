@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { O, R, B, G } from '../lib/constants'
+import { DRAFT_TYPES, readOrderImages } from '../lib/hrOrderOcr'
 import { Bd, crd, thS, tdS, Modal, field, btnPrimary, btnGhost } from '../components/ui'
 
-// 인사명령 캡처 → (parse-hr-order Edge Function이 Claude로 판독) → 임시 발령(hr_order_drafts)
+// 인사명령 캡처 → (브라우저에서 무료 OCR로 판독, src/lib/hrOrderOcr.js) → 임시 발령(hr_order_drafts)
 // 임시 발령의 "입력하기"를 누르면 발령/입사/퇴사 입력창이 내용이 채워진 채로 열림
 
-const FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-hr-order`
-const DRAFT_TYPES = ['입사', '퇴사', '승진', '부서이동', '보직발령', '직책변경', '겸직', '겸직해제', '휴직', '복직', '파견', '직무변경', '근무지변경', '기타']
 const TYPE_COLOR = { 입사: [G, '#dcfce7'], 퇴사: [R, '#fee2e2'] }
 const isMissingTable = (err) => !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|schema cache/i.test(err.message || ''))
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -79,34 +78,39 @@ export function OrderDrafts({ onOpen }) {
   )
 }
 
-// 큰 캡처는 긴 변 2000px 이하 JPEG로 줄여서 보냄(요청 크기·비용 절감)
+// 글자가 작은 캡처는 키우고(판독 정확도↑) 너무 큰 건 줄임. 흰 배경 PNG로 판독.
 function fileToPayload(file) {
   return new Promise((resolve, reject) => {
     const img = new Image()
     const url = URL.createObjectURL(file)
     img.onload = () => {
-      const scale = Math.min(1, 2000 / Math.max(img.width, img.height))
+      const long = Math.max(img.width, img.height)
+      const scale = long < 1600 ? Math.min(3, 1600 / long) : Math.min(1, 3000 / long)
       const canvas = document.createElement('canvas')
       canvas.width = Math.round(img.width * scale)
       canvas.height = Math.round(img.height * scale)
       const ctx = canvas.getContext('2d')
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
       URL.revokeObjectURL(url)
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.9)
-      resolve({ preview: dataUrl, data: dataUrl.split(',')[1], media_type: 'image/jpeg' })
+      canvas.toBlob((blob) => resolve({ preview: canvas.toDataURL('image/jpeg', 0.6), blob }), 'image/png')
     }
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`${file.name || '이미지'}를 읽지 못했습니다`)) }
     img.src = url
   })
 }
 
+const emptyRow = (o = {}) => ({ include: true, order_no: o.order_no || '', order_date: o.order_date || '', name: '', rank: '', type: '기타', from_value: '', to_value: '', effective_date: o.order_date || '', note: '' })
+
 // ═══ 캡처 올리기 → 판독 결과 확인 → 임시 발령으로 저장 ═══
 export function CaptureModal({ onClose, onSaved }) {
   const [images, setImages] = useState([])
   const [rows, setRows] = useState(null) // 판독 결과 (편집 가능)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState('')
+  const [rawText, setRawText] = useState('')
   const [err, setErr] = useState('')
 
   const addFiles = async (files) => {
@@ -127,29 +131,18 @@ export function CaptureModal({ onClose, onSaved }) {
   }, [])
 
   const analyze = async () => {
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setProgress('판독 준비 중…')
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) throw new Error('로그인이 필요합니다.')
-      const res = await fetch(FUNCTION_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
-        body: JSON.stringify({ images: images.map(({ data, media_type }) => ({ data, media_type })) }),
-      }).catch(() => { throw new Error('판독 서버(parse-hr-order)에 연결하지 못했습니다. 함수가 배포됐는지 확인해 주세요.') })
-      const body = await res.json().catch(() => ({}))
-      if (!res.ok || body.error) throw new Error(body.error || (res.status === 404 ? 'parse-hr-order 함수가 아직 배포되지 않았습니다.' : `판독 실패 (${res.status})`))
-      const flat = (body.orders || []).flatMap((o) => (o.items || []).map((it) => ({
-        include: true,
-        order_no: o.order_no || '', order_date: isDate(o.order_date) ? o.order_date : '',
-        name: it.name || '', rank: it.rank || '', type: DRAFT_TYPES.includes(it.type) ? it.type : '기타',
-        from_value: it.from_value || '', to_value: it.to_value || '',
-        effective_date: isDate(it.effective_date) ? it.effective_date : (isDate(o.order_date) ? o.order_date : ''),
-        note: it.note || '',
-      })))
-      if (!flat.length) throw new Error('캡처에서 발령 항목을 찾지 못했습니다.')
-      setRows(flat)
-    } catch (e) { setErr(e.message) }
-    setBusy(false)
+      const r = await readOrderImages(images, setProgress)
+      setRawText(r.text)
+      const head = { order_no: r.order_no, order_date: r.order_date }
+      const flat = r.items.map((it) => ({ ...emptyRow(head), ...it, type: DRAFT_TYPES.includes(it.type) ? it.type : '기타' }))
+      setRows(flat.length ? flat : [emptyRow(head)])
+      if (!flat.length) setErr('사람별 발령 항목을 자동으로 찾지 못했어요. 아래 "읽어낸 글자"를 보고 표에 직접 채워 주세요.')
+    } catch (e) {
+      setErr(`판독하지 못했습니다: ${e.message || e}. 인터넷 연결을 확인하고 다시 시도해 주세요.`)
+    }
+    setBusy(false); setProgress('')
   }
 
   const setRow = (i, k, v) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
@@ -195,12 +188,12 @@ export function CaptureModal({ onClose, onSaved }) {
           {err && <div style={{ fontSize: 12, color: R, marginBottom: 10, whiteSpace: 'pre-wrap' }}>{err}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button style={btnGhost} onClick={onClose}>취소</button>
-            <button style={btnPrimary} onClick={analyze} disabled={busy || !images.length}>{busy ? '분석 중… (10~30초)' : '분석하기'}</button>
+            <button style={btnPrimary} onClick={analyze} disabled={busy || !images.length}>{busy ? (progress || '판독 중…') : '판독하기'}</button>
           </div>
         </>
       ) : (
         <>
-          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>읽어낸 내용을 확인하고 틀린 칸은 고쳐 주세요. 체크한 항목만 <b>임시 발령</b>으로 저장됩니다.</div>
+          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10 }}>자동 판독은 틀릴 수 있어요. 아래 <b>읽어낸 글자</b>와 비교해 틀린 칸은 고치고, 빠진 사람은 <b>+ 줄 추가</b>로 넣어 주세요. 체크한 항목만 <b>임시 발령</b>으로 저장됩니다.</div>
           <div style={{ overflowX: 'auto', marginBottom: 12 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr>{['', '호수', '이름', '직급', '유형', '변경 전', '변경 후', '발령일', '메모'].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
@@ -225,6 +218,13 @@ export function CaptureModal({ onClose, onSaved }) {
               </tbody>
             </table>
           </div>
+          <button style={{ ...btnGhost, padding: '5px 10px', fontSize: 12, marginBottom: 12 }} onClick={() => setRows((rs) => [...rs, emptyRow(rs[0])])}>+ 줄 추가</button>
+          {rawText && (
+            <details open={rows.every((r) => !r.name)} style={{ marginBottom: 12 }}>
+              <summary style={{ fontSize: 12, color: '#64748b', cursor: 'pointer' }}>읽어낸 글자 보기 (복사 가능)</summary>
+              <textarea readOnly value={rawText} style={{ ...field, width: '100%', height: 180, fontSize: 12, fontFamily: 'inherit', marginTop: 6 }} />
+            </details>
+          )}
           {err && <div style={{ fontSize: 12, color: R, marginBottom: 10 }}>{err}</div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <button style={btnGhost} onClick={() => setRows(null)}>← 캡처 다시 고르기</button>
