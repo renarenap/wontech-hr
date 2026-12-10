@@ -160,7 +160,7 @@ export default function Transfer() {
           <AddButton onClick={() => setShowAdd(true)}>+ 발령 추가</AddButton>
         </div>
       </div>
-      <OrderDrafts key={draftKey} onOpen={setWorking} />
+      <OrderDrafts key={draftKey} onOpen={setWorking} onHistory={load} />
       <KpiRow items={[
         { v: list.length, l: '발령 건수', c: P },
         { v: list.filter((t) => t.type === '승진').length, l: '승진', c: G },
@@ -184,7 +184,7 @@ export default function Transfer() {
         </div>
       )}
       {showAdd && <AddTransferModal onClose={() => setShowAdd(false)} onCreated={() => { setShowAdd(false); load() }} />}
-      {showCapture && <CaptureModal onClose={() => setShowCapture(false)} onSaved={() => { setShowCapture(false); setDraftKey((k) => k + 1) }} />}
+      {showCapture && <CaptureModal onClose={() => setShowCapture(false)} onSaved={() => { setShowCapture(false); setDraftKey((k) => k + 1); load() }} />}
       {working && working.type === '입사' && (
         <QuickAddHireModal initial={{ name: working.name, rank: working.rank || '', join_date: working.effective_date || '' }} onClose={() => setWorking(null)} onCreated={finishDraft} />
       )}
