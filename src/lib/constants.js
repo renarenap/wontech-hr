@@ -83,7 +83,8 @@ export const TRACK_LABEL = Object.fromEntries(TRACKS.map((t) => [t.value, t.labe
 // 외국어필수 트랙 자동 제안 대상 (2026-09-01 조직개편 기준) — 미래전략실·마케팅본부는 본부 전체,
 // 해외영업은 해외영업본부 산하 팀 전부(해외영업1/2팀·해외법인영업팀), 해외CS는 고객만족본부 산하 "해외CS팀"만
 // 콕 집어 대상 — 같은 본부라도 국내CS1/2팀·한국영업1/2팀 등 국내 담당은 일반으로 분류
-export const FOREIGN_LANG_REQUIRED_ORGS = ['미래전략실', '마케팅본부', '해외영업', '해외CS']
+// 2026.12.14: 써지컬사업팀·교육팀도 외국어필수 직군으로 추가
+export const FOREIGN_LANG_REQUIRED_ORGS = ['미래전략실', '마케팅본부', '해외영업', '해외CS', '써지컬', '교육팀']
 export function suggestTrackForDept(dept, isResearch, team) {
   if (isResearch) return '연구'
   if (!dept && !team) return '사무'
