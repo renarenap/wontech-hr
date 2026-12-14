@@ -200,7 +200,7 @@ export default function Criteria() {
         <RankTable
           id="sec-4"
           title="④ 사무직 (외국어필수)"
-          subtitle="마케팅 · 미래전략 · 해외CS · 해외영업"
+          subtitle="마케팅 · 미래전략 · 해외CS · 해외영업 · 써지컬 · 교육"
           color={B} criteriaMap={criteriaMap}
           rows={[['사원', 3, 24], ['대리', 3, 24], ['과장', 4, 33], ['차장', 4, 33], ['부장', 4, 33]]}
           note="* 과장·차장 승진 시 포인트·체류연한을 채워도 영어 또는 제2외국어 필수등급(3등급 · Im3) 이상이 아니면 '외국어 미충족'으로 표시됩니다."
