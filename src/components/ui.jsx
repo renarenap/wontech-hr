@@ -174,7 +174,7 @@ export function todayStr() {
   return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}`
 }
 
-// 입사예정자/퇴사현황처럼 날짜 하나(YYYY-MM-DD)를 기준으로 달별로 묶어서 보여줄 때 씀.
+// 입사자/퇴사자처럼 날짜 하나(YYYY-MM-DD)를 기준으로 달별로 묶어서 보여줄 때 씀.
 // 날짜가 없는 항목은 맨 뒤 "날짜 미정" 그룹으로 몰아둠. 그룹은 날짜 오름차순.
 export function groupByMonth(list, dateKey) {
   const groups = {}

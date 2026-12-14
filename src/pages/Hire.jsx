@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient'
 import { P, G, O, B, Y, ORG_LEVEL_LABEL, orgPath } from '../lib/constants'
 import { Bd, Check, DdayBd, KpiRow, LocationBadges, LocationPicker, Prog, crd, thS, tdS, Loading, ErrorBox, EmptyState, dDayFrom, groupByMonth, monthLabel, Modal, field, label as lbl, btnPrimary, btnGhost, AddButton } from '../components/ui'
 
-const CHECK_FIELDS = [
+export const CHECK_FIELDS = [
   ['offer_sent', '오퍼레터 발송'],
   ['contract_signed', '근로계약서 서명'],
   ['equipment_ready', '장비 준비 (PC/모니터/폰)'],
@@ -70,7 +70,7 @@ export default function Hire({ hideAdd = false }) {
       ]} />
       <div style={{ display: 'grid', gridTemplateColumns: s ? '1fr 1fr' : '1fr', gap: 16 }}>
         <div style={crd}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>입사 예정자 (입사일 월별)</div>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>입사자 (입사일 월별)</div>
           {hires.length === 0 ? <EmptyState /> : groupByMonth(hires, 'join_date').map(([mkey, rows]) => (
             <div key={mkey} style={{ marginBottom: 20 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8 }}>{monthLabel(mkey)} ({rows.length}명)</div>
@@ -143,7 +143,7 @@ function AddHireModal({ onClose, onCreated }) {
   }
 
   return (
-    <Modal title="입사 예정자 추가" onClose={onClose}>
+    <Modal title="입사자 추가" onClose={onClose}>
       <form onSubmit={submit}>
         <label style={lbl}>이름</label>
         <input style={field} required value={form.name} onChange={set('name')} />

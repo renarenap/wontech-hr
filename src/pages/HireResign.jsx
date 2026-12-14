@@ -3,8 +3,7 @@ import { supabase } from '../supabaseClient'
 import { O, G, OFFICE_RANKS, RESEARCH_RANKS, EXEC_RANKS, TRACKS, TRACK_LABEL, DEPT_OPTIONS, ORG_LEVEL_LABEL, orgPath, suggestTrackForDept } from '../lib/constants'
 import { crd, thS, tdS, Modal, field, label as lbl, btnPrimary, btnGhost, Loading, EmptyState, Bd, LocationBadges, LocationPicker, CascadeSelect, RoleSelect, todayStr } from '../components/ui'
 import { parseChangesDocx, isTrackedRank } from '../lib/docxChanges'
-import Hire from './Hire'
-import Resign from './Resign'
+import HireResignMonthly from './HireResignMonthly'
 import Onboarding, { DEFAULT_TASKS } from './Onboarding'
 
 function SectionTitle({ icon, children }) {
@@ -194,11 +193,8 @@ export default function HireResign() {
         </div>
       </div>
 
-      <SectionTitle icon="📥">입사 예정자</SectionTitle>
-      <Hire key={`hire-${refreshKey}`} hideAdd />
-
-      <SectionTitle icon="📤">퇴사 현황</SectionTitle>
-      <Resign key={`resign-${refreshKey}`} hideAdd />
+      <SectionTitle icon="🗓">입·퇴사 현황 (월별 · 최신 달부터)</SectionTitle>
+      <HireResignMonthly key={`monthly-${refreshKey}`} />
 
       <SectionTitle icon="🚀">온보딩 현황</SectionTitle>
       <Onboarding key={`onboarding-${refreshKey}`} hideAdd />
