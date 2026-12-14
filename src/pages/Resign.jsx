@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient'
 import { P, O, R, ORG_LEVEL_LABEL, orgPath } from '../lib/constants'
 import { Bd, Check, DdayBd, KpiRow, LocationBadges, LocationPicker, Prog, crd, thS, tdS, Loading, ErrorBox, EmptyState, dDayFrom, groupByMonth, monthLabel, Modal, field, label as lbl, btnPrimary, btnGhost, AddButton } from '../components/ui'
 
-const CHECK_FIELDS = [
+export const CHECK_FIELDS = [
   ['handover_done', '업무 인수인계 완료'],
   ['equipment_returned', '장비 반납 (PC/모니터/사원증)'],
   ['account_disabled', '계정 비활성화 (이메일/ERP/VPN)'],
