@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../lib/auth'
 import { P, G, B, Y, O, ORG_LEVEL_LABEL, OFFICE_RANKS, RESEARCH_RANKS, EXEC_RANKS, EXEC_CANDIDATE_RANKS, baseRank, headLevelOf, concurrentPostsOf } from '../lib/constants'
+import { isOnLeaveNow } from '../lib/promotion'
 import { Bd, KpiRow, LocationBadges, crd, thS, tdS, inp, Loading, ErrorBox, EmptyState, Modal, field, label as lbl, btnPrimary, btnGhost } from '../components/ui'
 
 // ═══ 조직도 — 부문 → 본부 → 팀 ═══
@@ -79,7 +80,8 @@ function flatten(nodes, out = []) {
 
 export default function OrgChart() {
   const { isAdmin } = useAuth()
-  const [emps, setEmps] = useState(null)
+  const [allEmps, setEmps] = useState(null) // 휴직자 포함 전체 — 조직 편집(소속 일괄 변경)은 항상 이걸 기준으로
+  const [showLeave, setShowLeave] = useState(false)
   const [error, setError] = useState(null)
   const [open, setOpen] = useState(() => new Set())
   const [selKey, setSelKey] = useState(null)
@@ -95,6 +97,9 @@ export default function OrgChart() {
   }
   useEffect(() => { load() }, [])
 
+  // 휴직자는 기본으로 숨기고 '휴직자 보기'를 켤 때만 조직도에 포함 (휴직이 끝나면 자동으로 다시 보임)
+  const leaveCount = useMemo(() => (allEmps ? allEmps.filter(isOnLeaveNow).length : 0), [allEmps])
+  const emps = useMemo(() => (allEmps && !showLeave ? allEmps.filter((e) => !isOnLeaveNow(e)) : allEmps), [allEmps, showLeave])
   const tree = useMemo(() => (emps ? buildTree(emps) : []), [emps])
   const allNodes = useMemo(() => flatten(tree), [tree])
   const nodeByKey = useMemo(() => new Map(allNodes.map((n) => [keyOf(n.path), n])), [allNodes])
@@ -170,7 +175,7 @@ export default function OrgChart() {
   return (
     <div>
       <KpiRow items={[
-        { v: emps.length, l: '전체 인원', c: P },
+        { v: emps.length, l: showLeave ? '전체 인원 (휴직 포함)' : '재직 인원 (휴직 제외)', c: P },
         { v: count('division'), l: ORG_LEVEL_LABEL.division, c: P },
         { v: count('dept'), l: ORG_LEVEL_LABEL.dept, c: B },
         { v: count('team'), l: ORG_LEVEL_LABEL.team, c: G },
@@ -190,6 +195,12 @@ export default function OrgChart() {
         <div style={{ ...crd, flex: '1 1 380px', minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
             <div style={{ fontSize: 15, fontWeight: 700, marginRight: 'auto' }}>조직도</div>
+            {leaveCount > 0 && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#64748b', cursor: 'pointer' }}>
+                <input type="checkbox" checked={showLeave} onChange={(e) => setShowLeave(e.target.checked)} />
+                🌿 휴직자 {leaveCount}명 보기
+              </label>
+            )}
             <input style={{ ...inp, width: 170 }} placeholder="조직·직원 이름 검색" value={q} onChange={(e) => setQ(e.target.value)} />
             <button style={{ ...btnGhost, padding: '7px 12px' }} onClick={() => setAll(true)}>모두 펼치기</button>
             <button style={{ ...btnGhost, padding: '7px 12px' }} onClick={() => setAll(false)}>접기</button>
@@ -210,6 +221,7 @@ export default function OrgChart() {
         <EditModal
           {...editing}
           allNodes={allNodes}
+          allEmps={allEmps}
           onClose={() => setEditing(null)}
           onDone={async (newPath) => {
             setEditing(null)
@@ -408,7 +420,9 @@ const MODE_TITLE = { rename: '이름 변경', move: '상위 조직 이동', merg
 //  - 이름 변경: 마지막 칸만 새 이름
 //  - 상위 조직 이동: 마지막 칸(자기 이름)은 그대로, 앞쪽(상위 조직)만 다른 기존 조직으로
 //  - 합치기: 같은 단계의 다른 기존 조직 경로로 통째로
-function EditModal({ mode, node, allNodes, onClose, onDone }) {
+function EditModal({ mode, node, allNodes, allEmps, onClose, onDone }) {
+  // 화면에 숨겨진 휴직자도 같은 조직이면 함께 옮겨야 해서, 화면 노드(node.members)가 아니라 전체 직원에서 경로로 다시 찾음
+  const targets = (allEmps || node.members).filter((e) => node.path.every((v, i) => norm(e[LEVELS[i]]) === v))
   const depth = LEVELS.indexOf(node.level)
   const [name, setName] = useState(node.name || '')
   const [targetKey, setTargetKey] = useState('')
@@ -446,10 +460,10 @@ function EditModal({ mode, node, allNodes, onClose, onDone }) {
     e.preventDefault()
     if (!newPath) return
     const patch = Object.fromEntries(LEVELS.slice(0, depth + 1).map((l, i) => [l, newPath[i]]))
-    if (!window.confirm(`${node.members.length}명의 소속이 바뀝니다.\n\n${pathStr(node.path)}\n→ ${pathStr(newPath)}\n\n진행할까요?`)) return
+    if (!window.confirm(`${targets.length}명의 소속이 바뀝니다.\n\n${pathStr(node.path)}\n→ ${pathStr(newPath)}\n\n진행할까요?`)) return
     setSaving(true)
     setErr('')
-    const ids = node.members.map((m) => m.id)
+    const ids = targets.map((m) => m.id)
     // URL 길이 제한 때문에 나눠서 업데이트
     for (let i = 0; i < ids.length; i += 100) {
       const { error } = await supabase.from('employees').update(patch).in('id', ids.slice(i, i + 100))
@@ -466,7 +480,7 @@ function EditModal({ mode, node, allNodes, onClose, onDone }) {
   return (
     <Modal title={`${MODE_TITLE[mode]} — ${nameOf(node.level, node.name)}`} onClose={onClose} width={440}>
       <form onSubmit={submit}>
-        <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 12 }}>현재: {pathStr(node.path)} · {node.members.length}명</div>
+        <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 12 }}>현재: {pathStr(node.path)} · {targets.length}명</div>
         {mode === 'rename' && (
           <>
             <label style={lbl}>새 {ORG_LEVEL_LABEL[node.level]} 이름</label>
@@ -500,7 +514,7 @@ function EditModal({ mode, node, allNodes, onClose, onDone }) {
         )}
         {newPath && (
           <div style={{ background: '#f8fafc', borderRadius: 8, padding: '10px 12px', fontSize: 12, marginBottom: 12, lineHeight: 1.6 }}>
-            <div><b>{node.members.length}명</b>의 소속이 이렇게 바뀝니다</div>
+            <div><b>{targets.length}명</b>의 소속이 이렇게 바뀝니다</div>
             <div style={{ color: '#94a3b8' }}>{pathStr(node.path)}</div>
             <div style={{ color: O, fontWeight: 600 }}>→ {pathStr(newPath)}</div>
             {collides && <div style={{ color: '#b45309', marginTop: 4 }}>같은 이름의 조직이 이미 있어서 그 조직과 합쳐집니다.</div>}

@@ -103,6 +103,13 @@ export const CATEGORIES = [
   { key: '임원', track: null, test: (e) => !TRACKED_RANKS.has(baseRank(e.rank)) },
 ]
 
+// 지금 시점에 실제로 휴직 중인지 — 시작일은 지났고, 종료일이 없거나(진행중) 아직 안 지났으면 휴직 중
+export function isOnLeaveNow(employee) {
+  const today = new Date().toISOString().slice(0, 10)
+  return !!employee?.leave_start_date && employee.leave_start_date <= today
+    && (!employee.leave_end_date || employee.leave_end_date >= today)
+}
+
 // 휴직기간 포인트·연차 반영 여부 (false = 휴직자는 휴직기간을 포인트·체류연한에 넣지 않음)
 export const LEAVE_POINTS_ENABLED = false
 
@@ -126,9 +133,7 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   const leavePts = Math.round(leaveYears * (leaveRate || 0) * 10) / 10
   const effectiveLevel = (employee.level || 0) + leaveYears
   // 지금 시점에 실제로 휴직 중인지 — 시작일은 지났고, 종료일이 없거나(진행중) 아직 안 지났으면 휴직 중
-  const today = new Date().toISOString().slice(0, 10)
-  const onLeaveNow = !!employee.leave_start_date && employee.leave_start_date <= today
-    && (!employee.leave_end_date || employee.leave_end_date >= today)
+  const onLeaveNow = isOnLeaveNow(employee)
   // 가점(자격증·포상) + 어학(영어·중국어·일본어) 점수가 포인트 합산에 들어감.
   // 어학은 그와 별개로 사무직(외국어필수) 과장·차장의 필수요건 충족 여부(engGated/engOk) 판단에도 계속 쓰임 — 둘이 겹쳐도 무방
   const addPts = (employee.cert_pts || 0) + (employee.tech_pts || 0) + (employee.award_pts || 0)
