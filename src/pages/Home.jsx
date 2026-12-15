@@ -265,6 +265,20 @@ function FlowModal({ month, items, onClose, onChanged }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
+  const [editId, setEditId] = useState(null)
+  const [editText, setEditText] = useState('')
+
+  const startEdit = (s) => { setEditId(s.id); setEditText(s.title); setErr(null) }
+  const cancelEdit = () => { setEditId(null); setEditText('') }
+  const save = async (s) => {
+    const title = editText.trim()
+    if (!title) return
+    if (title === s.title) return cancelEdit()
+    setBusy(true); setErr(null)
+    const { error } = await supabase.from('hr_schedule').update({ title }).eq('id', s.id)
+    setBusy(false)
+    if (error) setErr(error.message); else { cancelEdit(); onChanged() }
+  }
 
   const add = async () => {
     const title = text.trim()
@@ -287,9 +301,32 @@ function FlowModal({ month, items, onClose, onChanged }) {
       {items.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12 }}>아직 등록된 일정이 없습니다.</div> : (
         <div style={{ marginBottom: 12 }}>
           {items.map((s) => (
-            <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 10px', border: '1px solid #f1f5f9', borderRadius: 8, marginBottom: 6, fontSize: 13 }}>
-              <span>{s.title}</span>
-              <button style={{ ...linkBtn, color: '#dc2626' }} onClick={() => remove(s)} disabled={busy}>삭제</button>
+            <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '7px 10px', border: '1px solid #f1f5f9', borderRadius: 8, marginBottom: 6, fontSize: 13 }}>
+              {editId === s.id ? (
+                <>
+                  <input
+                    style={{ ...field, marginBottom: 0, flex: 1, minWidth: 0, padding: '5px 8px' }} value={editText} autoFocus
+                    onChange={(e) => setEditText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return
+                      if (e.key === 'Enter') save(s)
+                      else if (e.key === 'Escape') { e.stopPropagation(); cancelEdit() }
+                    }}
+                  />
+                  <span style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
+                    <button style={linkBtn} onClick={() => save(s)} disabled={busy || !editText.trim()}>저장</button>
+                    <button style={{ ...linkBtn, color: '#64748b' }} onClick={cancelEdit} disabled={busy}>취소</button>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title}</span>
+                  <span style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
+                    <button style={linkBtn} onClick={() => startEdit(s)} disabled={busy}>수정</button>
+                    <button style={{ ...linkBtn, color: '#dc2626' }} onClick={() => remove(s)} disabled={busy}>삭제</button>
+                  </span>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -297,7 +334,7 @@ function FlowModal({ month, items, onClose, onChanged }) {
       <label style={lbl}>일정 추가</label>
       <div style={{ display: 'flex', gap: 8 }}>
         <input
-          style={{ ...field, marginBottom: 0 }} value={text} onChange={(e) => setText(e.target.value)} autoFocus
+          style={{ ...field, marginBottom: 0 }} value={text} onChange={(e) => setText(e.target.value)} autoFocus={!editId}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) add() }}
           placeholder={month === 1 ? '예: 시무식' : '예: 정기평가'}
         />
