@@ -45,8 +45,15 @@ const tidy = (s) => s.replace(/[|｜¦]/g, ' ').replace(/(?<=[가-힣]) (?=[가-
 export function parseOrderText(raw) {
   const text = raw || ''
   const flat = text.replace(/\s+/g, ' ')
-  const noM = flat.match(/제?\s*(20\d{2})\s*[-–—_.]\s*(\d{1,4})\s*호/) || flat.match(/제\s*(\d{1,4})\s*호/)
-  const order_no = noM ? (noM[2] ? `${noM[1]}-${noM[2].padStart(3, '0')}호` : `${noM[1]}호`) : ''
+  // "제2026-045호", "제26-093호", "인명 제 26 - 093"(호가 깨져 읽힌 경우)까지 → "2026-045호"
+  const noM = flat.match(/제?\s*((?:20)?\d{2})\s*[-–—_.]\s*(\d{1,4})\s*호/) || flat.match(/제\s*((?:20)?\d{2})\s*[-–—_]\s*(\d{1,4})(?!\d)/)
+    || flat.match(/제\s*(\d{1,4})\s*호/)
+  const yr = (y) => (y.length === 2 ? `20${y}` : y)
+  const order_no = noM ? (noM[2] ? `${yr(noM[1])}-${noM[2].padStart(3, '0')}호` : `${noM[1]}호`) : ''
+  // 문서 제목·발령사항 줄("제26-093호 입사자 인사발령", "1. 입사 인사 발령사항")에서 문서 전체 유형
+  const titleLines = text.split(/\r?\n/).map(tidy).filter((l) => /인사\s*명령|인사\s*발령|발령\s*사항/.test(l))
+  const docHit = titleLines.map((l) => TYPE_WORDS.find(([w]) => l.includes(w))).find(Boolean)
+  const doc_type = docHit ? docHit[1] : ''
   const allDates = datesIn(text)
   const order_date = allDates[0] || ''
   // "시행일 2026.12.15" / "발령일자: ..."처럼 효력일이 따로 적혀 있으면 그 날짜를 기본 발령일로
@@ -58,6 +65,7 @@ export function parseOrderText(raw) {
     const line = tidy(line0)
     if (line.length < 3) continue
     if (/인사\s*명령|인사\s*발령/.test(line) && !RANKS.some((r) => line.includes(r))) continue
+    if (/등록일|작성자|기안자|결재/.test(line)) continue // 문서 작성자 줄 (발령 대상 아님)
 
     const typeHit = TYPE_WORDS.find(([w]) => line.includes(w))
     const rank = RANKS.find((r) => line.includes(r)) || ''
@@ -84,12 +92,12 @@ export function parseOrderText(raw) {
     }
     const lineDate = datesIn(line0)[0] || ''
     items.push({
-      name, rank, type: typeHit ? typeHit[1] : '기타',
+      name, rank, type: typeHit ? typeHit[1] : doc_type || '기타',
       from_value: from_value.trim(), to_value: to_value.trim(),
       effective_date: lineDate || doc_effective, note: '',
     })
   }
-  return { order_no, order_date, items }
+  return { order_no, order_date, doc_type, doc_effective, items }
 }
 
 let workerPromise = null
@@ -108,12 +116,32 @@ export async function readOrderImages(images, onProgress) {
     if (m.status === 'recognizing text') return
     onProgress?.(m.progress < 1 ? '판독 준비 중… (처음 한 번은 한글 글꼴 데이터를 받느라 조금 걸려요)' : '판독 중…')
   })
-  const texts = []
-  for (let i = 0; i < images.length; i++) {
-    onProgress?.(`판독 중… (${i + 1}/${images.length})`)
-    const { data } = await worker.recognize(images[i].blob)
-    texts.push(data.text)
+  const readAll = async (label) => {
+    const texts = []
+    for (let i = 0; i < images.length; i++) {
+      onProgress?.(`${label} (${i + 1}/${images.length})`)
+      const { data } = await worker.recognize(images[i].blob)
+      texts.push(data.text)
+    }
+    return texts.join('\n')
   }
-  const text = texts.join('\n')
-  return { text, ...parseOrderText(text) }
+  await worker.setParameters({ tessedit_pageseg_mode: '3' })
+  const text = await readAll('판독 중…')
+  const first = parseOrderText(text)
+  if (first.items.length) return { text, ...first }
+
+  // 사람별 항목을 못 찾았으면 표 판독에 강한 '한 덩어리' 모드로 한 번 더 읽음
+  // (기본 모드는 표 칸을 따로 떨어진 글자로 보거나 통째로 빠뜨리는 일이 잦음)
+  try {
+    await worker.setParameters({ tessedit_pageseg_mode: '6' })
+    const text2 = await readAll('표 다시 판독 중…')
+    const second = parseOrderText(text2)
+    if (second.items.length) {
+      return { text: text2, ...second, order_no: second.order_no || first.order_no, order_date: second.order_date || first.order_date }
+    }
+    const extra = text2.trim() && text2.replace(/\s+/g, '') !== text.replace(/\s+/g, '') ? `\n\n──── 표 모드로 다시 읽은 글자 ────\n${text2}` : ''
+    return { text: text + extra, ...first, doc_type: first.doc_type || second.doc_type }
+  } finally {
+    await worker.setParameters({ tessedit_pageseg_mode: '3' })
+  }
 }

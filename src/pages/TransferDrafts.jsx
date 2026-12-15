@@ -158,8 +158,9 @@ export function CaptureModal({ onClose, onSaved }) {
       setRawText(r.text)
       const head = { order_no: r.order_no, order_date: r.order_date }
       const flat = r.items.map((it) => ({ ...emptyRow(head), ...it, type: DRAFT_TYPES.includes(it.type) ? it.type : '기타' }))
-      setRows(flat.length ? flat : [emptyRow(head)])
-      if (!flat.length) setErr('사람별 발령 항목을 자동으로 찾지 못했어요. 아래 "읽어낸 글자"를 보고 표에 직접 채워 주세요.')
+      // 사람별 줄을 못 찾아도 문서에서 읽은 호수·유형·발령일은 채워 둠
+      setRows(flat.length ? flat : [{ ...emptyRow(head), type: DRAFT_TYPES.includes(r.doc_type) ? r.doc_type : '기타', effective_date: r.doc_effective || r.order_date || '' }])
+      if (!flat.length) setErr('발령 대상자(이름) 줄을 캡처에서 읽지 못해 호수·유형·발령일만 채웠어요. 이름 등은 아래 "읽어낸 글자"를 보고 직접 넣어 주세요.')
     } catch (e) {
       setErr(`판독하지 못했습니다: ${e.message || e}. 인터넷 연결을 확인하고 다시 시도해 주세요.`)
     }
