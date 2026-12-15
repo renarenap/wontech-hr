@@ -60,13 +60,13 @@ function buildTree(emps) {
         const cand = members.filter((m) => lower.every((l) => m[l] === null) && HEAD_RANKS.includes(baseRank(m.rank)))
         if (cand.length && cand.length < members.length) heads = cand.sort((a, b) => rankIdx(a.rank) - rankIdx(b.rank))
       }
-      const node = { level, name, path, members, heads, children: [] }
       // 장은 하위 "(본부 없음)/(팀 없음)" 칸으로 내려보내지 않음.
-      // 하위 단계가 전부 비어 있으면(예: 팀 없이 본부만) 굳이 "(팀 없음)" 노드를 만들지 않음
+      // 하위 단계(본부·팀)가 전부 비어 있는 사람(주로 임원)도 "(팀 없음)" 칸을 만들지 않고 이 조직 직속(direct)으로 둠
       const rest = members.filter((m) => !heads.includes(m))
-      if (rest.some((m) => lower.some((l) => m[l] !== null))) {
-        node.children = build(rest, depth + 1, path)
-      }
+      const direct = lower.length ? rest.filter((m) => lower.every((l) => m[l] === null)) : []
+      const below = rest.filter((m) => !direct.includes(m))
+      const node = { level, name, path, members, heads, direct: below.length ? direct.sort((a, b) => rankIdx(a.rank) - rankIdx(b.rank)) : [], children: [] }
+      if (below.length) node.children = build(below, depth + 1, path)
       return node
     }).sort(byKo)
   }
@@ -112,7 +112,7 @@ export default function OrgChart() {
     const keys = new Set()
     allNodes.forEach((n) => {
       const hit = (n.name || '').toLowerCase().includes(query)
-        || (n.children.length === 0 && n.members.some((m) => (m.name || '').toLowerCase().includes(query)))
+        || ((n.children.length === 0 ? n.members : n.direct).some((m) => (m.name || '').toLowerCase().includes(query)))
       if (hit) for (let i = 1; i <= n.path.length; i++) keys.add(keyOf(n.path.slice(0, i)))
     })
     return keys
@@ -168,6 +168,17 @@ export default function OrgChart() {
           <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>{n.members.length}명</span>
         </div>
         {isOpen && n.children.map((c) => renderNode(c, depth + 1))}
+        {isOpen && n.direct.length > 0 && (
+          <div
+            onClick={() => setSelKey(k)}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', paddingLeft: 10 + (depth + 1) * 22, cursor: 'pointer', marginBottom: 2 }}
+          >
+            <span style={{ width: 14, flexShrink: 0, color: '#cbd5e1', fontSize: 10, textAlign: 'center' }}>·</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', flexShrink: 0 }}>직속</span>
+            <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.direct.map((m) => `${m.name} ${m.rank || ''}`.trim()).join(', ')}</span>
+            <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>{n.direct.length}명</span>
+          </div>
+        )}
       </div>
     )
   }
@@ -295,6 +306,24 @@ function DiagramBox({ node, selKey, onSelect }) {
           ))}
         </div>
       )}
+      <DirectList members={node.direct} color={P} line="#e9d5ff" />
+    </div>
+  )
+}
+
+// 하위 본부·팀 없이 이 조직에 바로 속한 사람(주로 임원) — 많으면 몇 명만 보이고 "외 n명"
+function DirectList({ members, color, line }) {
+  if (!members.length) return null
+  const MAX = 4
+  return (
+    <div style={{ marginTop: 5, paddingTop: 5, borderTop: `1px solid ${line}`, fontSize: 11, color: 'var(--text)' }}>
+      {members.slice(0, MAX).map((m) => (
+        <div key={m.id} style={{ whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 10, fontWeight: 700, color, marginRight: 4 }}>직속</span>
+          <b>{m.name}</b> <span style={{ color: '#64748b' }}>{m.rank}</span>
+        </div>
+      ))}
+      {members.length > MAX && <div style={{ fontSize: 10, color: '#94a3b8' }}>외 {members.length - MAX}명</div>}
     </div>
   )
 }
@@ -320,6 +349,16 @@ function DeptCard({ node, selKey, onSelect }) {
             <span key={h.id} style={{ whiteSpace: 'nowrap', marginRight: 8 }}>
               <span style={{ fontSize: 10, fontWeight: 700, color: B, marginRight: 3 }}>{headTitle(h, node.level)}</span>
               <b>{h.name}</b> <span style={{ color: '#64748b' }}>{h.rank}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {node.direct.length > 0 && (
+        <div style={{ fontSize: 11, marginTop: 3 }}>
+          {node.direct.map((m) => (
+            <span key={m.id} style={{ whiteSpace: 'nowrap', marginRight: 8 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', marginRight: 3 }}>직속</span>
+              <b>{m.name}</b> <span style={{ color: '#64748b' }}>{m.rank}</span>
             </span>
           ))}
         </div>
