@@ -66,7 +66,7 @@ function buildTree(emps) {
       const direct = lower.length ? rest.filter((m) => lower.every((l) => m[l] === null)) : []
       const below = rest.filter((m) => !direct.includes(m))
       const node = { level, name, path, members, heads, direct: below.length ? direct.sort((a, b) => rankIdx(a.rank) - rankIdx(b.rank)) : [], children: [] }
-      if (below.length) node.children = build(below, depth + 1, path)
+      if (lower.length && below.length) node.children = build(below, depth + 1, path)
       return node
     }).sort(byKo)
   }
