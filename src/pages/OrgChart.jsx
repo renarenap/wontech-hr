@@ -17,7 +17,8 @@ const LEVEL_COLOR = { division: P, dept: B, team: G }
 const norm = (v) => (typeof v === 'string' ? v.trim() : v) || null
 const keyOf = (path) => JSON.stringify(path)
 const nameOf = (level, v) => v ?? EMPTY_LABEL[level]
-const pathStr = (path) => LEVELS.slice(0, path.length).map((l, i) => nameOf(l, path[i])).join(' › ')
+// 부문 없이 바로 있는 본부는 경로가 [null, 본부]라서 앞의 빈 부문 칸은 빼고 보여줌
+const pathStr = (path) => LEVELS.slice(0, path.length).map((l, i) => nameOf(l, path[i])).filter((_, i) => !(i === 0 && path[0] === null && path.length > 1)).join(' › ')
 
 // 직급 높은 순 — 임원 → 부장…사원 / 수석…연구원
 const RANK_ORDER = [...[...EXEC_RANKS].reverse(), ...[...OFFICE_RANKS].reverse(), ...[...RESEARCH_RANKS].reverse()]
@@ -70,7 +71,12 @@ function buildTree(emps) {
       return node
     }).sort(byKo)
   }
-  return build(emps, 0, [])
+  // 부문 없이 바로 본부에 속한 사람(예: 고객만족본부)은 "(부문 미지정)"으로 묶지 않고 본부를 맨 위 단계에 바로 둠.
+  // 부문도 본부도 없는 사람만 "(부문 미지정)"에 남음
+  const standalone = emps.filter((e) => e.division === null && e.dept !== null)
+  const rest = emps.filter((e) => !standalone.includes(e))
+  const top = build(rest, 0, [])
+  return [...top.filter((n) => n.name !== null), ...(standalone.length ? build(standalone, 1, [null]) : []), ...top.filter((n) => n.name === null)]
 }
 
 function flatten(nodes, out = []) {
@@ -122,7 +128,7 @@ export default function OrgChart() {
   if (!emps) return <Loading />
 
   const count = (level) => new Set(emps.filter((e) => e[level] !== null).map((e) => keyOf(LEVELS.slice(0, LEVELS.indexOf(level) + 1).map((l) => e[l])))).size
-  const unassigned = emps.filter((e) => e.division === null).length
+  const unassigned = emps.filter((e) => e.division === null && e.dept === null).length
 
   // 다이어그램에서 고르면 트리에서도 그 조직이 보이게 상위를 펼치고, 아래 명단 카드로 스크롤
   const selectFromDiagram = (path) => {
@@ -285,28 +291,32 @@ function OrgDiagram({ tree, total, selKey, onSelect }) {
 function DiagramBox({ node, selKey, onSelect }) {
   const sel = selKey === keyOf(node.path)
   const empty = node.name === null
+  // 부문 없이 바로 있는 본부는 파란색 박스 + "본부" 표시로 부문과 구분
+  const isDept = node.level === 'dept'
+  const [fg, bg, bd] = isDept ? [B, '#e0f2fe', '#bae6fd'] : [P, '#f3e8ff', '#e9d5ff']
   return (
     <div
       onClick={() => onSelect(node.path)}
       style={{
         cursor: 'pointer', borderRadius: 10, padding: '9px 16px', textAlign: 'center', minWidth: 140, boxSizing: 'border-box',
-        background: empty ? '#f8fafc' : '#f3e8ff', color: empty ? '#94a3b8' : P,
-        border: `2px ${empty ? 'dashed' : 'solid'} ${sel ? O : empty ? '#e2e8f0' : '#e9d5ff'}`,
+        background: empty ? '#f8fafc' : bg, color: empty ? '#94a3b8' : fg,
+        border: `2px ${empty ? 'dashed' : 'solid'} ${sel ? O : empty ? '#e2e8f0' : bd}`,
       }}
     >
+      {isDept && <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.8 }}>{ORG_LEVEL_LABEL.dept}</div>}
       <div style={{ fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap' }}>{nameOf(node.level, node.name)}</div>
       <div style={{ fontSize: 11, fontWeight: 500, opacity: 0.8 }}>{node.members.length}명</div>
       {node.heads.length > 0 && (
-        <div style={{ marginTop: 5, paddingTop: 5, borderTop: '1px solid #e9d5ff', fontSize: 11, color: 'var(--text)' }}>
+        <div style={{ marginTop: 5, paddingTop: 5, borderTop: `1px solid ${bd}`, fontSize: 11, color: 'var(--text)' }}>
           {node.heads.map((h) => (
             <div key={h.id} style={{ whiteSpace: 'nowrap' }}>
-              <span style={{ fontSize: 10, fontWeight: 700, color: P, marginRight: 4 }}>{headTitle(h, node.level)}</span>
+              <span style={{ fontSize: 10, fontWeight: 700, color: fg, marginRight: 4 }}>{headTitle(h, node.level)}</span>
               <b>{h.name}</b> <span style={{ color: '#64748b' }}>{h.rank}</span>
             </div>
           ))}
         </div>
       )}
-      <DirectList members={node.direct} color={P} line="#e9d5ff" />
+      <DirectList members={node.direct} color={fg} line={bd} />
     </div>
   )
 }
@@ -336,7 +346,7 @@ function DeptCard({ node, selKey, onSelect }) {
       onClick={() => onSelect(node.path)}
       style={{
         cursor: 'pointer', borderRadius: 8, padding: '8px 10px', background: '#fff',
-        border: `1.5px ${empty ? 'dashed' : 'solid'} ${sel ? O : '#e2e8f0'}`, borderLeft: `4px solid ${sel ? O : empty ? '#cbd5e1' : B}`,
+        border: `1.5px ${empty ? 'dashed' : 'solid'} ${sel ? O : '#e2e8f0'}`, borderLeft: `4px solid ${sel ? O : empty ? '#cbd5e1' : node.level === 'team' ? G : B}`,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
