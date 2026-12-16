@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
-import { O, G, OFFICE_RANKS, RESEARCH_RANKS, EXEC_RANKS, TRACKS, TRACK_LABEL, DEPT_OPTIONS, ORG_LEVEL_LABEL, orgPath, suggestTrackForDept } from '../lib/constants'
+import { O, G, OFFICE_RANKS, RESEARCH_RANKS, EXEC_RANKS, TRACKS, TRACK_LABEL, DEPT_OPTIONS, ORG_LEVEL_LABEL, orgPath, suggestTrackForDept, getForeignLangOrgs } from '../lib/constants'
 import { crd, thS, tdS, Modal, field, label as lbl, btnPrimary, btnGhost, Loading, EmptyState, Bd, LocationBadges, LocationPicker, CascadeSelect, RoleSelect, todayStr } from '../components/ui'
 import { parseChangesDocx, isTrackedRank } from '../lib/docxChanges'
 import HireResignMonthly from './HireResignMonthly'
@@ -512,7 +512,7 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
         </select>
         {!isResearch && (
           <div style={{ fontSize: 11, color: '#94a3b8', marginTop: -6, marginBottom: 10 }}>
-            팀 기준으로 자동 제안됩니다 (마케팅·미래전략·해외CS·해외영업·써지컬·교육 계열 → 외국어필수). 필요하면 직접 바꿔주세요.
+            팀 기준으로 자동 제안됩니다 ({getForeignLangOrgs().join('·')} → 외국어필수, 관리자 → 기준값 설정에서 변경). 필요하면 직접 바꿔주세요.
           </div>
         )}
 

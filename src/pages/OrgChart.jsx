@@ -570,7 +570,7 @@ function EditModal({ mode, node, allNodes, allEmps, onClose, onDone }) {
           </div>
         )}
         <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 12 }}>
-          외국어필수 트랙 자동 추천은 조직 이름 기준이라, 해당 본부·팀 이름이 바뀌면 개발 쪽 설정도 함께 바꿔야 합니다.
+          외국어필수 직군 자동 추천은 조직 이름 기준이라, 해당 본부·팀 이름이 바뀌면 관리자 → 기준값 설정의 "외국어필수 직군 대상 조직"도 함께 바꿔주세요.
         </div>
         {err && <div style={{ color: '#dc2626', fontSize: 12, marginBottom: 10 }}>{err}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

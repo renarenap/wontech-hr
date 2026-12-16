@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { OFFICE_RANKS, RESEARCH_RANKS, G } from '../lib/constants'
 import { crd, thS, tdS, inp, Loading, ErrorBox, btnPrimary } from '../components/ui'
 import { LEAVE_POINTS_ENABLED } from '../lib/promotion'
+import ForeignLangOrgSettings from './ForeignLangOrgSettings'
 
 const ORDER = [...OFFICE_RANKS, ...RESEARCH_RANKS]
 
@@ -122,6 +123,7 @@ export default function CriteriaSettings() {
       <div style={{ fontSize: 11, color: '#94a3b8' }}>
         * 체류연한·진급포인트를 0/0으로 두면 해당 직급은 승진포인트 화면에서 "해당없음"으로 표시되고 승진 가능 여부 계산에서 제외됩니다.
       </div>
+      <ForeignLangOrgSettings />
     </div>
   )
 }

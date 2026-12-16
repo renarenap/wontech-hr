@@ -80,16 +80,25 @@ export const TRACKS = [
 ]
 export const TRACK_LABEL = Object.fromEntries(TRACKS.map((t) => [t.value, t.label]))
 
-// 외국어필수 트랙 자동 제안 대상 (2026-09-01 조직개편 기준) — 미래전략실·마케팅본부는 본부 전체,
-// 해외영업은 해외영업본부 산하 팀 전부(해외영업1/2팀·해외법인영업팀), 해외CS는 고객만족본부 산하 "해외CS팀"만
-// 콕 집어 대상 — 같은 본부라도 국내CS1/2팀·한국영업1/2팀 등 국내 담당은 일반으로 분류
-// 2026.12.14: 써지컬사업팀·교육팀도 외국어필수 직군으로 추가
-export const FOREIGN_LANG_REQUIRED_ORGS = ['미래전략실', '마케팅본부', '해외영업', '해외CS', '써지컬', '교육팀']
-export function suggestTrackForDept(dept, isResearch, team) {
+// 외국어필수 직군 대상 조직(키워드) — 기본값. 실제 값은 관리자 → 기준값 설정에서 바꾸고 DB(point_settings.foreign_lang_orgs)에
+// 저장됨. 앱이 뜰 때 loadForeignLangOrgs()(lib/trackSettings.js)가 DB 값으로 덮어씀 — DB에 아직 컬럼이 없으면 이 기본값을 그대로 씀.
+// 해외CS는 고객만족본부 산하 "해외CS팀"만 콕 집어 대상 — 같은 본부라도 국내CS·한국영업 등 국내 담당은 일반.
+// 2026.12.16: 써지컬사업팀·교육팀은 다시 사무직(일반)으로 (12.14에 넣었다가 뺌)
+export const DEFAULT_FOREIGN_LANG_ORGS = ['미래전략실', '마케팅본부', '해외영업', '해외CS']
+let foreignLangOrgs = DEFAULT_FOREIGN_LANG_ORGS
+export function getForeignLangOrgs() { return foreignLangOrgs }
+export function setForeignLangOrgs(list) {
+  foreignLangOrgs = Array.isArray(list) ? list.map((x) => String(x).trim()).filter(Boolean) : DEFAULT_FOREIGN_LANG_ORGS
+}
+// 조직 이름(본부 또는 팀)이 대상 키워드에 걸리는지 — 키워드가 이름에 들어있으면 해당
+export function isForeignLangOrg(dept, team, orgs = foreignLangOrgs) {
+  const hit = (val) => !!val && orgs.some((d) => val.includes(d))
+  return hit(dept) || hit(team)
+}
+export function suggestTrackForDept(dept, isResearch, team, orgs = foreignLangOrgs) {
   if (isResearch) return '연구'
   if (!dept && !team) return '사무'
-  const hit = (val) => !!val && FOREIGN_LANG_REQUIRED_ORGS.some((d) => val.includes(d) || d.includes(val))
-  return (hit(dept) || hit(team)) ? '사무외국어필수' : '사무'
+  return isForeignLangOrg(dept, team, orgs) ? '사무외국어필수' : '사무'
 }
 
 // ═══ 부서(본부 단위) 목록 — 2026-09-01 조직개편(TO-BE 조직도) 기준 ═══
