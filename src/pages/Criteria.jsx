@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { GB, Tip, crd, thS, tdS, Loading, ErrorBox } from '../components/ui'
-import { O, B, P, G } from '../lib/constants'
+import { O, B, P, G, getForeignLangOrgs } from '../lib/constants'
+import { loadForeignLangOrgs } from '../lib/trackSettings'
 import { fetchRankCriteria, fetchLeaveRate, LEAVE_POINTS_ENABLED } from '../lib/promotion'
 
 // 참고: 등급 환산표는 회사 규정에 맞춰 수정하세요. 아래는 원안 구조를 유지한 예시 값입니다.
@@ -71,12 +72,14 @@ const LANG_GRADE_ROWS = [
 export default function Criteria() {
   const [criteriaMap, setCriteriaMap] = useState(null)
   const [leaveRate, setLeaveRate] = useState(6)
+  const [langOrgs, setLangOrgs] = useState(getForeignLangOrgs())
   const [error, setError] = useState(null)
 
   useEffect(() => {
     Promise.all([fetchRankCriteria(), fetchLeaveRate()])
       .then(([cm, lr]) => { setCriteriaMap(cm); setLeaveRate(lr) })
       .catch(setError)
+    loadForeignLangOrgs().then((r) => setLangOrgs(r.orgs)).catch(() => {})
   }, [])
 
   if (error) return <ErrorBox error={error} />
@@ -200,7 +203,7 @@ export default function Criteria() {
         <RankTable
           id="sec-4"
           title="④ 사무직 (외국어필수)"
-          subtitle="마케팅 · 미래전략 · 해외CS · 해외영업 · 써지컬 · 교육"
+          subtitle={langOrgs.join(' · ')}
           color={B} criteriaMap={criteriaMap}
           rows={[['사원', 3, 24], ['대리', 3, 24], ['과장', 4, 33], ['차장', 4, 33], ['부장', 4, 33]]}
           note="* 과장·차장 승진 시 포인트·체류연한을 채워도 영어 또는 제2외국어 필수등급(3등급 · Im3) 이상이 아니면 '외국어 미충족'으로 표시됩니다."

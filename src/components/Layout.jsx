@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../supabaseClient'
 import { O, P } from '../lib/constants'
+import { loadForeignLangOrgs } from '../lib/trackSettings'
 import wontechSymbol from '../assets/wontech-symbol.png'
 import wontechWordmark from '../assets/wontech-wordmark.png'
 
@@ -108,6 +109,9 @@ export default function Layout() {
   const visibleNav = NAV.filter((n) => !n.adminOnly || isAdmin)
   const groups = [...new Set(visibleNav.map((n) => n.g))]
   const initial = (user?.email || '?').charAt(0).toUpperCase()
+
+  // 외국어필수 직군 대상 조직(기준값 설정에서 관리)을 앱 시작 시 한 번 불러와 직군 자동 제안에 반영
+  useEffect(() => { loadForeignLangOrgs().catch(() => {}) }, [])
 
   const handleSignOut = async () => {
     await signOut()
