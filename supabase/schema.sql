@@ -126,7 +126,7 @@ create table if not exists point_settings (
   id int primary key default 1,
   leave_rate_per_year numeric not null default 6,  -- 휴직 1년당 인정 포인트
   level_reference_year int not null default 2026,  -- 지금 연차(level) 데이터가 몇 년도 기준인지 — "연차 일괄 +1" 실행 시 +1됨
-  foreign_lang_orgs text[] not null default array['미래전략실', '마케팅본부', '해외영업', '해외CS'],  -- 외국어필수 직군 대상 조직(본부·팀 이름 키워드) — 기준값 설정에서 관리
+  foreign_lang_orgs text[] not null default array['미래전략실', '상품기획팀', '전략기획팀', '마케팅본부', '해외영업', '해외CS'],  -- 외국어필수 직군 대상 조직(본부·팀 이름 키워드) — 기준값 설정에서 관리
   updated_at timestamptz default now(),
   constraint point_settings_single_row check (id = 1)
 );

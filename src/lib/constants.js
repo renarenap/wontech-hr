@@ -90,21 +90,23 @@ export const TRACK_LABEL = Object.fromEntries(TRACKS.map((t) => [t.value, t.labe
 // 저장됨. 앱이 뜰 때 loadForeignLangOrgs()(lib/trackSettings.js)가 DB 값으로 덮어씀 — DB에 아직 컬럼이 없으면 이 기본값을 그대로 씀.
 // 해외CS는 고객만족본부 산하 "해외CS팀"만 콕 집어 대상 — 같은 본부라도 국내CS·한국영업 등 국내 담당은 일반.
 // 2026.12.16: 써지컬사업팀·교육팀은 다시 사무직(일반)으로 (12.14에 넣었다가 뺌)
-export const DEFAULT_FOREIGN_LANG_ORGS = ['미래전략실', '마케팅본부', '해외영업', '해외CS']
+// 2026.12.22: 미래전략실 산하 상품기획팀·전략기획팀도 명시 — 소속에 '미래전략실'이 안 적힌 사람도 팀 이름으로 잡히게
+export const DEFAULT_FOREIGN_LANG_ORGS = ['미래전략실', '상품기획팀', '전략기획팀', '마케팅본부', '해외영업', '해외CS']
 let foreignLangOrgs = DEFAULT_FOREIGN_LANG_ORGS
 export function getForeignLangOrgs() { return foreignLangOrgs }
 export function setForeignLangOrgs(list) {
   foreignLangOrgs = Array.isArray(list) ? list.map((x) => String(x).trim()).filter(Boolean) : DEFAULT_FOREIGN_LANG_ORGS
 }
-// 조직 이름(본부 또는 팀)이 대상 키워드에 걸리는지 — 키워드가 이름에 들어있으면 해당
-export function isForeignLangOrg(dept, team, orgs = foreignLangOrgs) {
+// 조직 이름(부문·본부·팀 중 어느 단계든)이 대상 키워드에 걸리는지 — 키워드가 이름에 들어있으면 해당.
+// 부문(division)까지 보는 이유: 미래전략실처럼 상위 조직 이름으로 대상인데 본부/팀 칸엔 하위 팀명만 있는 경우가 있어서
+export function isForeignLangOrg(dept, team, orgs = foreignLangOrgs, division) {
   const hit = (val) => !!val && orgs.some((d) => val.includes(d))
-  return hit(dept) || hit(team)
+  return hit(division) || hit(dept) || hit(team)
 }
-export function suggestTrackForDept(dept, isResearch, team, orgs = foreignLangOrgs) {
+export function suggestTrackForDept(dept, isResearch, team, orgs = foreignLangOrgs, division) {
   if (isResearch) return '연구'
-  if (!dept && !team) return '사무'
-  return isForeignLangOrg(dept, team, orgs) ? '사무외국어필수' : '사무'
+  if (!dept && !team && !division) return '사무'
+  return isForeignLangOrg(dept, team, orgs || foreignLangOrgs, division) ? '사무외국어필수' : '사무'
 }
 
 // ═══ 부서(본부 단위) 목록 — 2026-09-01 조직개편(TO-BE 조직도) 기준 ═══
