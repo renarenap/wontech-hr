@@ -64,6 +64,12 @@ export const EXEC_RANKS = ['이사', '상무이사', '전무이사', '부사장'
 // "임원 심사 대상자"로만 표시됨(2026.09.16 기준표 개정) — 사무/연구 트랙 탭 대신 별도 탭으로 관리
 export const EXEC_CANDIDATE_RANKS = ['부장', '수석연구원']
 
+// 2026.12 직급 체계 개정 각주 — 여기 직급에 있는 사람이 "다음 직급으로 승진할 때" 적용됨
+// ※ 차장(책임) 승진대상자부터 인사위원회 진행 → 지금 과장·선임연구원
+export const COMMITTEE_RANKS = ['과장', '선임연구원']
+// ※ 부장(수석) 승진의 경우 리더(팀장) 직책 필수 → 지금 차장·책임연구원. 직책(role)이 팀장·팀장대행 등 조직장이면 충족
+export const LEADER_REQUIRED_RANKS = ['차장', '책임연구원']
+
 // 직급 끝에 "(파트장)"처럼 괄호로 붙은 역할 표기를 떼고 순수 직급만 뽑음 — 승진기준표(rank_criteria) 매칭이나
 // 임원/사무/연구 트랙 분류는 이 순수 직급으로 해야 함. 안 그러면 "차장(파트장)"이 rank_criteria의 "차장"과
 // 문자열이 안 맞아서 기준 자체가 없는 임원 취급이 돼버림(실제로 있었던 버그).
@@ -181,6 +187,8 @@ export const STATUS_LABEL = {
   ptShort: { label: '포인트 부족', color: Y, bg: '#fef9c3' },
   tenureShort: { label: '연차 부족', color: Y, bg: '#fef9c3' },
   engShort: { label: '외국어 미충족', color: '#c026d3', bg: '#fae8ff' },
+  leaderShort: { label: '리더 직책 필요', color: '#9333ea', bg: '#f3e8ff' },
+  committee: { label: '인사위원회 대상', color: '#1d4ed8', bg: '#dbeafe' },
   execReview: { label: '임원 심사 대상', color: '#b45309', bg: '#fef3c7' },
   short: { label: '미충족', color: R, bg: '#fee2e2' },
   lateJoin: { label: '하반기 입사 (올해 제외)', color: '#64748b', bg: '#f1f5f9' },

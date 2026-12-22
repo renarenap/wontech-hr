@@ -1,6 +1,6 @@
 // ═══ 승진포인트 계산 로직 (rank_criteria 파라미터 테이블 기반, 하드코딩 없음) ═══
 import { supabase } from '../supabaseClient'
-import { OFFICE_RANKS, RESEARCH_RANKS, EXEC_CANDIDATE_RANKS, sortByPeriod, baseRank } from './constants'
+import { OFFICE_RANKS, RESEARCH_RANKS, EXEC_CANDIDATE_RANKS, COMMITTEE_RANKS, LEADER_REQUIRED_RANKS, sortByPeriod, baseRank, headLevelOf } from './constants'
 import { minusYearAdjustment, pendingBackfillAdjustment } from './pendingPoints'
 
 const TRACKED_RANKS = new Set([...OFFICE_RANKS, ...RESEARCH_RANKS])
@@ -157,6 +157,11 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   const execCandidate = EXEC_CANDIDATE_RANKS.includes(baseRank(employee.rank))
   const lateJoin = isLateJoin(employee)
   const metStatus = lateJoin ? 'lateJoin' : execCandidate ? 'execReview' : 'possible'
+  // 2026.12 직급 체계 개정: 차장·책임연구원 승진대상자(지금 과장·선임연구원)부터 인사위원회 진행,
+  // 부장·수석연구원 승진(지금 차장·책임연구원)은 리더(팀장 등 조직장) 직책이 있어야 함
+  const committee = COMMITTEE_RANKS.includes(baseRank(employee.rank))
+  const leaderRequired = LEADER_REQUIRED_RANKS.includes(baseRank(employee.rank))
+  const leaderOk = !leaderRequired || !!headLevelOf(employee)
 
   // status: 대시보드 KPI처럼 "한 사람당 버킷 하나"가 필요한 곳에서 쓰는 대표 상태(우선순위 기반)
   // 승진가능과 휴직중은 배타적 — 지금 실제로 휴직 중이면 포인트·연차가 기준을 넘겨도 "승진가능"이 아니라
@@ -164,7 +169,12 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   let status
   if (!hasCriteria) status = 'na'
   else if (onLeaveNow) status = 'onLeave'
-  else if (ptsMet && tenureMet) status = (!engGated || engOk || lateJoin) ? metStatus : 'engShort'
+  else if (ptsMet && tenureMet) {
+    if (lateJoin) status = metStatus
+    else if (engGated && !engOk) status = 'engShort'
+    else if (!leaderOk) status = 'leaderShort'
+    else status = metStatus
+  }
   else if (ptsMet && !tenureMet) status = 'tenureShort'
   else if (!ptsMet && tenureMet) status = 'ptShort'
   else status = 'short'
@@ -180,12 +190,16 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
     if (!tenureMet) issues.push('tenureShort')
     if (!ptsMet) issues.push('ptShort')
     if (engGated && !engOk) issues.push('engShort')
-    if (issues.length === 0) issues.push(metStatus)
+    if (!leaderOk) issues.push('leaderShort')
+    if (issues.length === 0) {
+      issues.push(metStatus)
+      if (committee && metStatus === 'possible') issues.push('committee')
+    }
   }
 
   return {
     ...employee, evalPts: evalPtsSum, backfillPts, backfillRate: rc?.backfill_rate || 0,
     leaveYears, leavePts, leaveRate, effectiveLevel, onLeaveNow, addPts, minusYearAdj, pendingAdj, currentPts, gap, evalWindow,
-    req_tenure, threshold, tenureMet, ptsMet, hasCriteria, engGated, engOk, lateJoin, status, issues,
+    req_tenure, threshold, tenureMet, ptsMet, hasCriteria, engGated, engOk, lateJoin, committee, leaderRequired, leaderOk, status, issues,
   }
 }
