@@ -403,8 +403,8 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
   useEffect(() => {
     if (trackTouched) return
     if (isResearch) { setTrack('연구'); return }
-    if (deptVal || teamVal) setTrack(suggestTrackForDept(deptVal, false, teamVal))
-  }, [deptVal, teamVal, isResearch, trackTouched])
+    if (deptVal || teamVal || divisionVal) setTrack(suggestTrackForDept(deptVal, false, teamVal, null, divisionVal))
+  }, [deptVal, teamVal, divisionVal, isResearch, trackTouched])
 
   const submit = async (e) => {
     e.preventDefault()

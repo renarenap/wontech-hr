@@ -20,7 +20,7 @@ export default function ForeignLangOrgSettings() {
   const [msg, setMsg] = useState(null) // { ok, text }
 
   const loadEmps = async () => {
-    const { data, error } = await supabase.from('employees').select('id, name, dept, team, rank, track').in('track', ['사무', '사무외국어필수'])
+    const { data, error } = await supabase.from('employees').select('id, name, division, dept, team, rank, track').in('track', ['사무', '사무외국어필수'])
     if (error) { setMsg({ ok: false, text: `직원 목록을 못 불러왔어요: ${error.message}` }); return }
     setEmps((data || []).filter((e) => !EXEC_RANKS.includes(baseRank(e.rank))))
   }
@@ -34,7 +34,7 @@ export default function ForeignLangOrgSettings() {
 
   // 저장된 목록 기준으로, 지금 직군이 다른 사람
   const mismatches = useMemo(() => (emps || [])
-    .map((e) => ({ ...e, suggested: suggestTrackForDept(e.dept, false, e.team, savedOrgs) }))
+    .map((e) => ({ ...e, suggested: suggestTrackForDept(e.dept, false, e.team, savedOrgs, e.division) }))
     .filter((e) => e.suggested !== e.track)
     .sort((a, b) => `${a.dept}${a.team}${a.name}`.localeCompare(`${b.dept}${b.team}${b.name}`, 'ko')), [emps, savedOrgs])
 
@@ -79,7 +79,7 @@ export default function ForeignLangOrgSettings() {
     <div style={crd}>
       <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>외국어필수 직군 대상 조직</div>
       <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12, lineHeight: 1.6 }}>
-        본부나 팀 이름에 아래 단어가 들어가면 <b style={{ color: B }}>사무직(외국어필수)</b>, 아니면 <b>사무직(일반)</b>으로 봐요.
+        부문·본부·팀 이름에 아래 단어가 들어가면 <b style={{ color: B }}>사무직(외국어필수)</b>, 아니면 <b>사무직(일반)</b>으로 봐요.
         입사자 등록·채용 화면의 직군 자동 제안과 기준표 ④에 쓰입니다. (연구직·임원은 해당 없음)
       </div>
       {!stored && (
@@ -122,13 +122,14 @@ export default function ForeignLangOrgSettings() {
                   <thead><tr>
                     <th style={thS}><input type="checkbox" checked={selected.length === mismatches.length}
                       onChange={(ev) => setChecked(Object.fromEntries(mismatches.map((e) => [e.id, ev.target.checked])))} /></th>
-                    {['이름', '본부', '팀', '직급', '지금 직군', '바뀔 직군'].map((h) => <th key={h} style={thS}>{h}</th>)}
+                    {['이름', '부문', '본부', '팀', '직급', '지금 직군', '바뀔 직군'].map((h) => <th key={h} style={thS}>{h}</th>)}
                   </tr></thead>
                   <tbody>
                     {mismatches.map((e) => (
                       <tr key={e.id}>
                         <td style={tdS}><input type="checkbox" checked={!!checked[e.id]} onChange={(ev) => setChecked({ ...checked, [e.id]: ev.target.checked })} /></td>
                         <td style={{ ...tdS, fontWeight: 600 }}>{e.name}</td>
+                        <td style={tdS}>{e.division || '-'}</td>
                         <td style={tdS}>{e.dept || '-'}</td>
                         <td style={tdS}>{e.team || '-'}</td>
                         <td style={tdS}>{e.rank}</td>

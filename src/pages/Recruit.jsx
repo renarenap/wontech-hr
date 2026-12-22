@@ -440,7 +440,7 @@ function CandidateModal({ position: fixedPosition, positions = [], defaultPositi
     name: c.name || initialCareer?.name || '', stage: c.stage || STAGES[0], result: c.result || '검토중',
     school: c.school || '', major: c.major || '', memo: c.memo || '',
   })
-  const [career, setCareer] = useState(() => initialCareer || careerFromCandidate(c, suggestTrackForDept(position?.dept, false, position?.team)))
+  const [career, setCareer] = useState(() => initialCareer || careerFromCandidate(c, suggestTrackForDept(position?.dept, false, position?.team, null, position?.division)))
   const est = calcCareer(career, criteriaMap)
   // 직위·연차는 계산값을 따라가다가, 직접 고치면(override) 그 값을 유지
   const [override, setOverride] = useState(null)
@@ -583,6 +583,6 @@ function hireInitial(c, position) {
   ].filter(Boolean).join(' · ') + (c.est_rank ? ` → ${c.est_rank} ${c.est_level ?? 0}연차` : '')
   return {
     name: c.name, division: position?.division, dept: position?.dept, team: position?.team, locations: position?.locations || [],
-    rank: c.est_rank || '', track: c.track || suggestTrackForDept(position?.dept, false, position?.team), level: c.est_level ?? 0, note,
+    rank: c.est_rank || '', track: c.track || suggestTrackForDept(position?.dept, false, position?.team, null, position?.division), level: c.est_level ?? 0, note,
   }
 }
