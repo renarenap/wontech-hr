@@ -18,17 +18,20 @@ const ENG_GRADES = [
 
 // 체류연한/진급포인트는 "기준값 설정"(rank_criteria)에서 실시간으로 가져옵니다.
 // Fast Track 체류연한·기본P는 계산에는 안 쓰이는 참고용 수치라 여기서만 관리합니다.
+// rows 각 항목: [직급, Fast Track 연한, 기본P, (선택) 일반 승진 조건, (선택) Fast-track 조건]
 function RankTable({ id, title, subtitle, color, rows, criteriaMap, note }) {
+  const hasConds = rows.some((r) => r.length > 3)
+  const heads = ['직급', '체류연한', 'Fast Track', '기본P', '진급P', '인정포인트 기준(연차당)', ...(hasConds ? ['일반 승진 조건', 'Fast-track 조건'] : [])]
   return (
     <div id={id} style={{ ...crd, scrollMarginTop: 16 }}>
       <div style={{ fontSize: 15, fontWeight: 700, color }}>{title}</div>
       {subtitle && <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 3, marginBottom: 10 }}>{subtitle}</div>}
       <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: subtitle ? 0 : 14 }}>
         <thead>
-          <tr>{['직급', '체류연한', 'Fast Track', '기본P', '진급P', '인정포인트 기준(연차당)'].map((h) => <th key={h} style={thS}>{h}</th>)}</tr>
+          <tr>{heads.map((h) => <th key={h} style={thS}>{h}</th>)}</tr>
         </thead>
         <tbody>
-          {rows.map(([rank, fast, basePts]) => {
+          {rows.map(([rank, fast, basePts, normalCond, fastCond]) => {
             const rc = criteriaMap[rank]
             const hasCriteria = !!rc && (rc.req_tenure > 0 || rc.threshold > 0)
             return (
@@ -44,6 +47,12 @@ function RankTable({ id, title, subtitle, color, rows, criteriaMap, note }) {
                   </>
                 ) : (
                   <td style={{ ...tdS, color: '#94a3b8' }} colSpan={5}>해당없음 — 별도 승진 기준을 두지 않는 직급</td>
+                )}
+                {hasConds && (
+                  <>
+                    <td style={tdS}>{normalCond || '—'}</td>
+                    <td style={tdS}>{fastCond || '—'}</td>
+                  </>
                 )}
               </tr>
             )
@@ -260,7 +269,14 @@ export default function Criteria() {
       <RankTable
         id="sec-5"
         title="⑤ 연구직" color={P} criteriaMap={criteriaMap}
-        rows={[['연구원', 3, 24], ['전임연구원', 4, 30], ['선임연구원', 4, 30], ['책임연구원', 5, 36], ['수석연구원', 3, 24]]}
+        rows={[
+          ['연구원', 3, 24, 'GD(B) 4회', 'VG(A) 3회'],
+          ['전임연구원', 4, 30, 'GD(B) 5회', 'VG(A) 3회'],
+          ['선임연구원', 4, 30, 'VG(A) 1회+가점 or VG(A) 2회+가점', 'VG(A) 4회+가점'],
+          ['책임연구원', 5, 36, 'VG(A) 2회+가점 or VG(A) 3회', 'VG(A) 5회+가점'],
+          ['수석연구원', 3, 24, '—', '—'],
+        ]}
+        note="* 승진 조건의 평가 횟수는 연 1회 평가 기준이고, 나머지 연차는 GD(B)를 받는다고 보고 계산한 것입니다 (VG(A) 8P · GD(B) 6P). 모자란 만큼은 가점으로 채워야 해요."
       />
 
       <div id="sec-6" style={{ ...crd, scrollMarginTop: 16 }}>
