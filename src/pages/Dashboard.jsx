@@ -55,6 +55,7 @@ export default function Dashboard() {
     const ptShort = tracked.filter((e) => e.status === 'ptShort').length
     const tenureShort = tracked.filter((e) => e.status === 'tenureShort').length
     const engShort = tracked.filter((e) => e.status === 'engShort').length
+    const leaderShort = tracked.filter((e) => e.status === 'leaderShort').length
     const short = tracked.filter((e) => e.status === 'short').length
     const avg = tracked.length ? (tracked.reduce((a, e) => a + e.currentPts, 0) / tracked.length).toFixed(1) : '0.0'
 
@@ -62,10 +63,10 @@ export default function Dashboard() {
 
     // 승진임박자에는 휴직중(일시정지)·이미 기준 충족(승진가능/임원심사대상)인 사람은 넣지 않음
     const imminent = tracked
-      .filter((e) => e.threshold > 0 && e.currentPts / e.threshold >= 0.9 && !['possible', 'execReview', 'lateJoin', 'onLeave'].includes(e.status) && !e.lateJoin)
+      .filter((e) => e.threshold > 0 && e.currentPts / e.threshold >= 0.9 && !['possible', 'execReview', 'lateJoin', 'onLeave', 'leaderShort'].includes(e.status) && !e.lateJoin)
       .sort((a, b) => b.currentPts / b.threshold - a.currentPts / a.threshold)
 
-    return { total, na, possible, execReview, lateJoin, ptShort, tenureShort, engShort, short, onLeave, avg, categoryCounts, imminent }
+    return { total, na, possible, execReview, lateJoin, ptShort, tenureShort, engShort, leaderShort, short, onLeave, avg, categoryCounts, imminent }
   }, [employees])
 
   const byRank = useMemo(() => {
@@ -98,6 +99,7 @@ export default function Dashboard() {
           { v: stats.onLeave, l: '🌿 휴직중 (눌러서 보기)', c: '#0d9488', onClick: () => navigate('/employees?leave=1&status=onLeave') },
           { v: stats.ptShort + stats.tenureShort, l: '연차/P 부족', c: Y },
           { v: stats.engShort, l: '외국어 미충족', c: '#c026d3' },
+          ...(stats.leaderShort ? [{ v: stats.leaderShort, l: '리더 직책 필요', c: '#9333ea', onClick: () => navigate('/employees?status=leaderShort') }] : []),
           { v: stats.short, l: '미충족', c: R },
           { v: stats.na, l: '해당없음(임원 등)', c: '#94a3b8', onClick: () => navigate('/employees?status=na') },
           { v: stats.avg, l: '평균 포인트', c: O },

@@ -55,6 +55,50 @@ function RankTable({ id, title, subtitle, color, rows, criteriaMap, note }) {
   )
 }
 
+// 2026.12 개정 직급 체계(경력 년수 기준 표준 승진 경로) — 각 칸: [직급, 차지하는 경력 년수 칸 수, 표시]
+// 마지막 직급(부장·수석연구원)은 연한 없이 "리더"
+const LADDER_YEARS = 24
+const LADDER = [
+  { track: '일반직', color: '#475569', cells: [['사원', 4, '사원(4년)'], ['대리', 4, '대리(4년)'], ['과장', 5, '과장(5년)'], ['차장', 5, '차장(5년)'], ['부장', 6, '부장(리더)']] },
+  { track: '연구직', color: P, cells: [['연구원', 4, '연구원(4년)'], ['전임연구원', 5, '전임연구원(5년)'], ['선임연구원', 5, '선임연구원(5년)'], ['책임연구원', 6, '책임연구원(6년)'], ['수석연구원', 4, '수석연구원(리더)']] },
+]
+
+function LadderTable() {
+  const cell = { border: '1px solid var(--border)', padding: '6px 4px', textAlign: 'center', fontSize: 12 }
+  return (
+    <div id="sec-0" style={{ ...crd, scrollMarginTop: 16 }}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>직급 체계 (2026.12 개정)</div>
+      <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 12 }}>경력 년수 기준 표준 승진 경로예요. 체류연한 값은 아래 표(기준값 설정)와 같이 맞춰서 관리해요.</div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
+          <thead>
+            <tr>
+              <th style={{ ...cell, background: '#f1f5f9', fontWeight: 700, width: 70 }}>경력 년수</th>
+              {Array.from({ length: LADDER_YEARS }, (_, i) => (
+                <th key={i} style={{ ...cell, background: '#f1f5f9', fontWeight: 600, color: '#475569' }}>{i + 1}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {LADDER.map((row) => (
+              <tr key={row.track}>
+                <td style={{ ...cell, fontWeight: 700, color: row.color }}>{row.track}</td>
+                {row.cells.map(([rank, span, text]) => (
+                  <td key={rank} colSpan={span} style={{ ...cell, fontWeight: 600 }}>{text}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 12, color: '#475569', marginTop: 12, lineHeight: 1.8 }}>
+        ※ 차장(책임) 승진대상자부터 인사위원회 진행 — 과장·선임연구원이 기준을 채우면 "승진 가능"과 함께 <b>"인사위원회 대상"</b>으로 표시돼요.<br />
+        ※ 부장(수석) 승진의 경우 리더(팀장) 직책 필수 — 차장·책임연구원은 포인트·체류연한을 채워도 직책이 팀장(또는 팀장대행 등 조직장)이 아니면 <b>"리더 직책 필요"</b>로 표시돼요.
+      </div>
+    </div>
+  )
+}
+
 // 자격증 세부항목 hover 시 보여줄 예시/부연설명 (실제 규정 비고란 기준)
 const CERT_NOTE = '변리사·노무사·세무사 등 직무와 직접 연관된 국가전문·기술자격에 한함'
 const TECH_NOTE = '특허·실용신안·디자인은 제1발명자 100%·공동발명자 50%, 논문은 제1저자 100%·공동저자 50% 인정 (5개 항목 합산 최대 4P)'
@@ -86,6 +130,7 @@ export default function Criteria() {
   if (!criteriaMap) return <Loading />
 
   const NAV = [
+    { id: 'sec-0', label: '직급 체계' },
     { id: 'sec-1', label: '① 평가등급 포인트' },
     { id: 'sec-2', label: '② 인정포인트 산출방식' },
     { id: 'sec-3', label: '③ 사무직(일반)' },
@@ -117,6 +162,8 @@ export default function Criteria() {
           </button>
         ))}
       </div>
+
+      <LadderTable />
 
       <div id="sec-1" style={{ ...crd, scrollMarginTop: 16 }}>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14, color: O }}>① 평가등급별 포인트</div>

@@ -64,9 +64,9 @@ const CSV_EDITABLE_KEYS = ['name', 'join_date', 'locations', 'division', 'dept',
 const CSV_BOOL_KEYS = new Set(['backfill_full_tenure', 'eng_lifetime', 'cn_lifetime', 'jp_lifetime'])
 const CSV_NUM_KEYS = new Set(['level', 'leave_years', 'eng_pts', 'cn_pts', 'jp_pts', 'award_pts'])
 // 상태 정렬용 우선순위 — 낮을수록(승진 가능) 먼저 옴
-const STATUS_SORT_ORDER = { possible: 0, execReview: 0, engShort: 1, ptShort: 2, tenureShort: 2, lateJoin: 3, onLeave: 3, short: 4, na: 5 }
+const STATUS_SORT_ORDER = { possible: 0, execReview: 0, engShort: 1, leaderShort: 1, ptShort: 2, tenureShort: 2, lateJoin: 3, onLeave: 3, short: 4, na: 5 }
 // 상태 필터에서 고를 수 있는 항목 — 실제로 issues 배열에 담기는 값만(상태 컬럼에 뱃지로 뜨는 것과 동일)
-const STATUS_FILTER_KEYS = ['possible', 'execReview', 'tenureShort', 'ptShort', 'engShort', 'lateJoin', 'onLeave', 'na']
+const STATUS_FILTER_KEYS = ['possible', 'committee', 'execReview', 'tenureShort', 'ptShort', 'engShort', 'leaderShort', 'lateJoin', 'onLeave', 'na']
 // 선택 다운로드(승진후보 등 골라서 CSV로) 전용 컬럼 — 포인트현황 표에 보이는 값 그대로
 const SELECTION_CSV_COLUMNS = [
   { key: 'name', label: '이름' },
@@ -354,7 +354,9 @@ export default function EmployeeList() {
       if (statusF.length > 0) {
         // 정확히 이 조합만 — 선택한 사유들 외에 다른 사유가 하나라도 더 걸려있으면 제외(개수·구성이 완전히 같아야 함)
         const a = [...statusF].sort()
-        const b = [...e.issues].sort()
+        // '인사위원회 대상'은 미충족 사유가 아니라 덧붙는 안내 뱃지라, 그걸 고르지 않았으면 비교에서 뺌
+        // (안 그러면 "승진 가능"만 골랐을 때 과장·선임연구원 승진 가능자가 빠져버림)
+        const b = e.issues.filter((i) => i !== 'committee' || statusF.includes('committee')).sort()
         if (a.length !== b.length || a.some((v, i) => v !== b[i])) return false
       }
       return true
