@@ -260,7 +260,7 @@ export default function Criteria() {
       <RankTable
         id="sec-5"
         title="⑤ 연구직" color={P} criteriaMap={criteriaMap}
-        rows={[['연구원', 3, 24], ['전임연구원', 3, 24], ['선임연구원', 5, 36], ['책임연구원', 6, 42], ['수석연구원', 3, 24]]}
+        rows={[['연구원', 3, 24], ['전임연구원', 4, 30], ['선임연구원', 4, 30], ['책임연구원', 5, 36], ['수석연구원', 3, 24]]}
       />
 
       <div id="sec-6" style={{ ...crd, scrollMarginTop: 16 }}>
