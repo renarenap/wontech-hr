@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { GRADE_COLOR, GRADE_HEIGHT, SIM_GRADE_POINTS, TRACK_LABEL, TRACKS, ORG_LEVEL_LABEL, DEPT_OPTIONS, orgPath, concurrentPostsOf, postLabel, editTransfers, O, P, G, Y, R, B } from '../lib/constants'
 import { deriveEmployee, fetchRankCriteria, fetchLeaveRate, LEAVE_POINTS_ENABLED } from '../lib/promotion'
 import { fetchPendingPointLog, resolvePendingBackfill } from '../lib/pendingPoints'
+import { syncHireFromEmployee } from '../lib/hireSync'
 import { fetchEvalComments, addEvalComment, deleteEvalComment } from '../lib/evalComments'
 import { fetchNoteEntries, addNoteEntry, deleteNoteEntry } from '../lib/noteEntries'
 import {
@@ -503,6 +504,12 @@ function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }) {
         ? '겸직 칸이 아직 DB에 없어요 — supabase/migrations/2026-10-20_concurrent_posts.sql 을 먼저 실행해주세요.'
         : err.message)
       return
+    }
+    // 입·퇴사 관리(입사자 목록)도 같은 입사일로 맞춤
+    try {
+      await syncHireFromEmployee(e, { ...patch, id: e.id })
+    } catch (syncErr) {
+      setSaving(false); setError(`정보는 저장됐지만 입·퇴사 관리 입사일 반영에 실패했어요: ${syncErr.message}`); return
     }
     if (logTransfer && pendingTransfers.length) {
       const { error: tErr } = await supabase.from('transfers').insert(pendingTransfers.map((t) => ({
