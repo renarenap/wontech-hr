@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { withLiveCertPts } from '../lib/certTech'
 import { O, P, G, Y, R, B, TRACK_LABEL } from '../lib/constants'
 import { deriveEmployee, fetchRankCriteria, fetchLeaveRate, CATEGORIES } from '../lib/promotion'
 import { KpiRow, Prog, crd, thS, tdS, Loading, ErrorBox, EmptyState } from '../components/ui'
@@ -33,7 +34,9 @@ export default function Dashboard() {
       ;(evals || []).forEach((ev) => {
         ;(byEmp[ev.employee_id] ||= []).push(ev)
       })
-      setEmployees((emps || []).map((e) => deriveEmployee(e, byEmp[e.id] || [], rankCriteria, leaveRate)))
+      const live = await withLiveCertPts(emps || [])
+      if (cancelled) return
+      setEmployees(live.map((e) => deriveEmployee(e, byEmp[e.id] || [], rankCriteria, leaveRate)))
     }
     load().catch((err) => { if (!cancelled) setError(err) })
     return () => { cancelled = true }
