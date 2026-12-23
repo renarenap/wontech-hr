@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { withLiveCertPts } from '../lib/certTech'
 import { O, P, G, Y, R, B, TRACK_LABEL, baseRank, EXEC_CANDIDATE_RANKS, STATUS_LABEL, LOCATIONS, LOCATION_STYLE, ORG_LEVEL_LABEL, orgPath } from '../lib/constants'
 import { downloadCSV } from '../lib/csv'
 import { deriveEmployee, fetchRankCriteria, fetchLeaveRate, CATEGORIES } from '../lib/promotion'
@@ -64,7 +65,9 @@ export default function Analysis() {
       ;(evals || []).forEach((ev) => {
         ;(byEmp[ev.employee_id] ||= []).push(ev)
       })
-      setRaw({ emps: emps || [], byEmp, rankCriteria, leaveRate })
+      const live = await withLiveCertPts(emps || [])
+      if (cancelled) return
+      setRaw({ emps: live, byEmp, rankCriteria, leaveRate })
     }
     load().catch((err) => { if (!cancelled) setError(err) })
     return () => { cancelled = true }

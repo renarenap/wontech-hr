@@ -41,6 +41,8 @@ create table if not exists employees (
   cert_pts numeric default 0,   -- 자격가점 합계(캐시값) — cert_entries 건별 입력을 카테고리 상한 적용해 합산한 값, 앱이 자동 갱신
   tech_pts numeric default 0,   -- 기술성과 합계(캐시값) — tech_entries 건별 입력을 상한(최대6P) 적용해 합산한 값, 앱이 자동 갱신
   award_pts numeric default 0,
+  award_ext_pts numeric,                -- 대외 포상 P (null이면 award_pts 합계를 그대로 씀)
+  award_int_pts numeric,                -- 사내 포상 P
   note text,                    -- (레거시) 비고 자유메모 단일 텍스트 — note_entries로 대체됨, 과거 호환용으로만 보존
   note_flag text not null default 'o' check (note_flag in ('+','-','o')),  -- 비고 요약값: +긍정/-부정(근태 등 문제)/o없음, 목록에 배지로 표시
   eval_comment_2025 text,       -- (레거시) 2025년도 평가결과 코멘트 단일 텍스트 — eval_comments로 대체됨, 과거 CSV 호환용으로만 보존

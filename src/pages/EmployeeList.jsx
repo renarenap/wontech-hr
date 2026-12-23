@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { withLiveCertPts } from '../lib/certTech'
 import { useAuth } from '../lib/auth'
 import { sortByPeriod, TRACKS, TRACK_LABEL, STATUS_LABEL, LOCATIONS, EXEC_RANKS, ORG_LEVEL_LABEL, orgPath, editTransfers, GRADE_COLOR, nearestGrade, baseRank, P, B, G, R, O } from '../lib/constants'
 import { deriveEmployee, evalCount, fetchRankCriteria, fetchLeaveRate, CATEGORIES } from '../lib/promotion'
@@ -300,7 +301,9 @@ export default function EmployeeList() {
         if (!notesByEmp[n.employee_id]) notesByEmp[n.employee_id] = []
         notesByEmp[n.employee_id].push(n)
       })
-      const list = (emps || []).map((e) => {
+      const live = await withLiveCertPts(emps || [])
+      if (cancelled) return
+      const list = live.map((e) => {
         const history = sortByPeriod(byEmp[e.id] || [])
         const empComments = commentsByEmp[e.id] || [] // 이미 comment_date 내림차순으로 불러왔으니 [0]이 최신
         const empNotes = notesByEmp[e.id] || [] // 이미 entry_date 내림차순으로 불러왔으니 [0]이 최신

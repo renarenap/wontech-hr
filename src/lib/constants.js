@@ -9,19 +9,21 @@ export const B = '#0284c7' // blue
 // ═══ 평가등급 ═══
 // '23~'25 반기 등급(S,A+,A,B+,B,C,D) + 2026년 이후 연간 등급(EX,VG,GD,NI,UN)
 export const GRADE_LABEL = {
-  S: 'EX', 'A+': 'VG+', A: 'VG', 'B+': 'GD+', B: 'GD', C: 'NI', D: 'UN',
-  EX: 'EX', VG: 'VG', GD: 'GD', NI: 'NI', UN: 'UN',
+  S: 'EX', 'A+': 'VG+', A: 'VG', 'B+': 'GD+', B: 'GD', C: 'NI', D: 'US',
+  EX: 'EX', VG: 'VG', GD: 'GD', NI: 'NI', UN: 'US', US: 'US',
 }
+// 2026.12 기준표: 최하 등급 이름이 UN → US로 바뀜. 예전에 UN으로 저장된 평가는 DB 값은 그대로 두고 화면에서만 US로 보여줌
+export function gradeDisplay(g) { return g === 'UN' ? 'US' : g }
 
 export const GRADE_COLOR = {
   S: O, 'A+': '#e8590c', A: P, 'B+': '#6366f1', B: '#94a3b8', C: '#ef4444', D: '#991b1b',
-  EX: O, VG: P, GD: '#94a3b8', NI: '#ef4444', UN: '#991b1b',
+  EX: O, VG: P, GD: '#94a3b8', NI: '#ef4444', UN: '#991b1b', US: '#991b1b',
 }
 
 // 평가 이력 막대그래프 높이 계산용 포인트 스케일 (0~10)
 export const GRADE_HEIGHT = {
   S: 10, 'A+': 9, A: 8, 'B+': 7, B: 6, C: 4, D: 2,
-  EX: 10, VG: 8, GD: 6, NI: 4, UN: 2,
+  EX: 10, VG: 8, GD: 6, NI: 4, UN: 2, US: 2,
 }
 
 // 2026 시뮬레이션에서 등급 선택 시 가산되는 예상 포인트

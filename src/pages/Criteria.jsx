@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { GB, Tip, crd, thS, tdS, Loading, ErrorBox } from '../components/ui'
+import { GB, crd, thS, tdS, Loading, ErrorBox } from '../components/ui'
 import { O, B, P, G, getForeignLangOrgs } from '../lib/constants'
 import { loadForeignLangOrgs } from '../lib/trackSettings'
 import { fetchRankCriteria, fetchLeaveRate, LEAVE_POINTS_ENABLED } from '../lib/promotion'
@@ -7,7 +7,7 @@ import { fetchRankCriteria, fetchLeaveRate, LEAVE_POINTS_ENABLED } from '../lib/
 // 참고: 등급 환산표는 회사 규정에 맞춰 수정하세요. 아래는 원안 구조를 유지한 예시 값입니다.
 const NEW_GRADES = [
   { n: 'EX', np: 10, p: '10%' }, { n: 'VG', np: 8, p: '30%' }, { n: 'GD', np: 6, p: '50%' },
-  { n: 'NI', np: 4, p: '5%' }, { n: 'UN', np: 2, p: '5%' },
+  { n: 'NI', np: 4, p: '5%' }, { n: 'US', np: 2, p: '5%' },
 ]
 
 // 영어등급 포인트 (①표 부속) — 1등급(AL)~5등급(Im1)
@@ -108,9 +108,6 @@ function LadderTable() {
   )
 }
 
-// 자격증 세부항목 hover 시 보여줄 예시/부연설명 (실제 규정 비고란 기준)
-const CERT_NOTE = '변리사·노무사·세무사 등 직무와 직접 연관된 국가전문·기술자격에 한함'
-const TECH_NOTE = '특허·실용신안·디자인은 제1발명자 100%·공동발명자 50%, 논문은 제1저자 100%·공동저자 50% 인정 (5개 항목 합산 최대 4P)'
 
 // 어학 등급별 배점표 — 영어/중국어/일본어 각각 별도 점수로 입력받고(상세화면 "어학" 카드),
 // 이 표는 등급→점수 환산 기준을 보여주는 참고용일 뿐 계산 로직과는 연결돼 있지 않음
@@ -282,29 +279,35 @@ export default function Criteria() {
       <div id="sec-6" style={{ ...crd, scrollMarginTop: 16 }}>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14, color: '#14b8a6' }}>⑥ 가점 (자격증 · 기술성과 · 포상)</div>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead><tr>{['구분', '세부항목', '건당', '최대'].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
+          <thead><tr>{['구분', '세부항목', '건당', '최대', '예시 · 비고'].map((h) => <th key={h} style={thS}>{h}</th>)}</tr></thead>
           <tbody>
             {[
-              ['전문 자격', '기술사·기능장·기사', '3P', '6P', CERT_NOTE],
-              ['기술 성과', '해외특허 2P · 국제논문 2P · 국내특허·국내논문 1.5P · 실용신안 1P · 디자인 0.5P', '—', '4P', TECH_NOTE],
-              ['직무 자격', '산업기사, 민간자격', '1P', '3P', null],
-              ['포상', '대외 포상', '2P', '4P', null],
-              ['포상', '사내 포상', '1P', '2P', null],
+              ['전문 자격', '국가전문자격·국가전문면허·국가기술자격(기술사·기능장·기사)', '3P', '6P',
+                '세무사·관세사·감정평가사·공인중개사, 전기·기계·산업안전전기 등 기술사, 기능장, 전기·기계·정보처리·품질경영·산업안전 등 기사, 의사·간호사·물리치료사·임상병리사 등 의료인·의료기사 면허 — 동일분야 상위 1개만 인정'],
+              ['기술 성과', '해외특허/논문 2P · 국내특허/논문 1.5P · 실용신안 1P · 디자인 0.5P', '—', '4P',
+                '해외 특허 등록(PCT 출원 포함), 국제 학술지(SCI(E)급 등) 게재 논문, 국내 특허 등록·논문 게재, 실용신안·디자인 등록 — 제1발명자·저자 100%, 공동 발명자·저자 50%. 승진 차수 내 등록/게재된 경우에 인정되며 승진 후 초기화(재인정 불가)'],
+              ['직무 자격', '산업기사, 국가공인 민간자격, 말하기 외 어학시험', '1P', '3P',
+                '전기산업기사·위험물산업기사 등 산업기사급, 국가공인 민간자격(무역영어·유통관리사 등, 직무와 연관성 있는 경우에 한함), 말하기 외 유효한 어학시험(TOEIC·JLPT·Cambridge 등)'],
+              ['포상', '대외 포상 (정부/공공기관, 민간/언론사)', '2P', '4P', '정부·지자체 표창(산업포장, 특허청장 표창 등), 협회·학회 수상'],
+              ['포상', '사내 포상', '1P', '2P', '우수사원상, 창의혁신상, 최우수팀상 등 사내 시상제도 수상 — 기술성과 중복 인정 불가'],
             ].map(([a, b, c, d, note], i) => (
               <tr key={i}>
                 <td style={{ ...tdS, fontWeight: 600 }}>{a}</td>
-                <td style={tdS}><Tip content={note}>{b}</Tip></td>
+                <td style={tdS}>{b}</td>
                 <td style={{ ...tdS, color: '#14b8a6', fontWeight: 600 }}>{c}</td><td style={tdS}>{d}</td>
+                <td style={{ ...tdS, fontSize: 11, color: '#64748b', lineHeight: 1.5 }}>{note}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 12, lineHeight: 1.6 }}>
-          * 동일분야 상위자격 취득 시 상위 1개만 인정 · 직무 유관성은 조직장 및 인사파트 승인 필요<br />
-          * 유효기간 있는 자격은 포인트 인정을 위해 승진 후 재입증 필요<br />
-          * 기술성과는 입사 후 재직 중 취득한 직무 관련 실적(회사 명의 등록 건)에 한해 인정하며, 한 번 인정된 실적은 이후 승진 차수에 재인정하지 않음<br />
-          * 기술성과 항목은 승진 차수당 합산 최대 4P까지 인정하며, 승진 완료 시 리셋 — 이미 인정된 항목은 다음 승진 차수에 재인정 불가<br />
-          * 기술성과 항목에서 인정된 특허·실용신안·디자인·국제논문 관련 성과에 대한 포상금은 포상(사내 포상) 항목에서 중복 인정 불가
+          * 동일 자격증의 상위자격 취득 시 상위 1개만 인정, 직무 유관성은 조직장 및 인사팀 승인 필요<br />
+          * 유효기간이 있는 자격은 진급 후에도 인정 가능하나, 승진 심사 시점(연말~익년도 초)에 유효한 자격만 해당 — 앱에서도 심사 기준일에 만료된 자격은 자동으로 빠져요<br />
+          * 유효기간이 없는 자격은 한번 취득 시 평생 인정<br />
+          * 평생 인정 어학 점수와 평생 인정 자격증을 제외한 가점(기술성과·포상 등)은 승진 후 리셋되며, 이미 인정된 건은 다시 인정하지 않음 — 리셋은 담당자가 승진 처리 때 직접 비워요<br />
+          * 기술성과는 입사 후 재직 중 취득한 직무 관련 실적(회사 명의 등록 건) 중 현 승진 차수 안에 등록/게재된 것만 인정 — 담당자가 확인 후 입력<br />
+          * 포상: 대외 최대 4P, 사내 최대 2P까지 자동으로 잘라서 반영 (상세화면에서 대외·사내를 나눠 입력)<br />
+          <b style={{ color: '#475569' }}>* 자격 가점은 담당 직무와 직접 연관된 자격증에 한해 인정 (컴퓨터활용능력·MOS·ITQ·워드프로세서 등 특정 직무와 무관한 범용 사무자격증은 가점 대상에서 제외)</b>
         </div>
       </div>
 

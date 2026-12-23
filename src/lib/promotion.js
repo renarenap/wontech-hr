@@ -2,6 +2,7 @@
 import { supabase } from '../supabaseClient'
 import { OFFICE_RANKS, RESEARCH_RANKS, EXEC_CANDIDATE_RANKS, COMMITTEE_RANKS, LEADER_REQUIRED_RANKS, sortByPeriod, baseRank, headLevelOf } from './constants'
 import { minusYearAdjustment, pendingBackfillAdjustment } from './pendingPoints'
+import { awardPts } from './certTech'
 
 const TRACKED_RANKS = new Set([...OFFICE_RANKS, ...RESEARCH_RANKS])
 
@@ -136,7 +137,7 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   const onLeaveNow = isOnLeaveNow(employee)
   // 가점(자격증·포상) + 어학(영어·중국어·일본어) 점수가 포인트 합산에 들어감.
   // 어학은 그와 별개로 사무직(외국어필수) 과장·차장의 필수요건 충족 여부(engGated/engOk) 판단에도 계속 쓰임 — 둘이 겹쳐도 무방
-  const addPts = (employee.cert_pts || 0) + (employee.tech_pts || 0) + (employee.award_pts || 0)
+  const addPts = (employee.cert_pts || 0) + (employee.tech_pts || 0) + awardPts(employee)
     + (employee.eng_pts || 0) + (employee.cn_pts || 0) + (employee.jp_pts || 0)
 
   // 마이너스 연차 조정 — 연차<0인 동안은 평가+경력인정 포인트를 라이브로 상쇄(그 사람은 원래 승진요건

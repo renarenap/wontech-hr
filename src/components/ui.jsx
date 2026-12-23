@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { GRADE_COLOR, STATUS_LABEL, LOCATIONS, LOCATION_STYLE, ORG_HEAD_ROLES, G, P, Y, R, B, O } from '../lib/constants'
+import { GRADE_COLOR, gradeDisplay, STATUS_LABEL, LOCATIONS, LOCATION_STYLE, ORG_HEAD_ROLES, G, P, Y, R, B, O } from '../lib/constants'
 
 // ═══ 공통 스타일 ═══
 export const thS = {
@@ -37,7 +37,7 @@ export function NoteFlagBadge({ flag }) {
   return <Bd color={s.c} bg={s.bg}>{s.label}</Bd>
 }
 
-// 저장된 등급을 그대로 보여줌 — '23~'25 반기 기록은 S/A+/A/B+/B/C/D, '26년~ 기록은 EX/VG/GD/NI/UN
+// 저장된 등급을 그대로 보여줌 — '23~'25 반기 기록은 S/A+/A/B+/B/C/D, '26년~ 기록은 EX/VG/GD/NI/US (예전 UN도 US로 표시)
 // (연도별로 다른 체계를 썼던 걸 하나로 바꿔 보여주면 오히려 헷갈려서 변환 안 함)
 // dim=true면 점선·반투명으로 — 지금 승진포인트 계산엔 반영 안 되는(현재 직급 반영범위 밖) 과거 평가라는 뜻
 export function GB({ grade, dim }) {
@@ -53,7 +53,7 @@ export function GB({ grade, dim }) {
           : { color: '#fff', background: color }),
       }}
     >
-      {g}
+      {gradeDisplay(g)}
     </span>
   )
 }

@@ -9,7 +9,7 @@ import { syncHireFromEmployee } from '../lib/hireSync'
 import { fetchEvalComments, addEvalComment, deleteEvalComment } from '../lib/evalComments'
 import { fetchNoteEntries, addNoteEntry, deleteNoteEntry } from '../lib/noteEntries'
 import {
-  fetchCertEntries, addCertEntry, deleteCertEntry, CERT_CATEGORY_CAP, CERT_CATEGORY_DEFAULT_PTS, CERT_CATEGORIES,
+  fetchCertEntries, addCertEntry, deleteCertEntry, isCertValid, certReviewDate, awardPts, hasAwardSplit, AWARD_EXT_CAP, AWARD_INT_CAP, CERT_CATEGORY_CAP, CERT_CATEGORY_DEFAULT_PTS, CERT_CATEGORIES,
   fetchTechEntries, addTechEntry, deleteTechEntry, TECH_CATEGORY_DEFAULT_PTS, TECH_CATEGORIES, TECH_TOTAL_CAP,
 } from '../lib/certTech'
 import { SB, Bd, NoteFlagBadge, LocationBadges, LocationPicker, CascadeSelect, RoleSelect, Prog, TenureBar, Tip, crd, Loading, ErrorBox, Modal, field, label as lbl, btnPrimary, btnGhost } from '../components/ui'
@@ -48,7 +48,9 @@ export default function EmployeeDetail() {
       ])
       if (cancelled) return
       if (e1 || e2) { setError(e1 || e2); return }
-      setRaw({ employee: e, evals: evals || [], rankCriteria, leaveRate })
+      const [live] = await withLiveCertPts([e])
+      if (cancelled) return
+      setRaw({ employee: live, evals: evals || [], rankCriteria, leaveRate })
     }
     load().catch((err) => { if (!cancelled) setError(err) })
     return () => { cancelled = true }
@@ -135,7 +137,7 @@ export default function EmployeeDetail() {
     { l: '휴직 포인트', v: view.leavePts || 0, c: B },
     { l: '전문/직무 자격 가점', v: view.cert_pts || 0, c: '#6366f1' },
     { l: '기술성과 가점', v: view.tech_pts || 0, c: '#8b5cf6' },
-    { l: '포상 가점', v: view.award_pts || 0, c: '#ca8a04' },
+    { l: '포상 가점', v: awardPts(view), c: '#ca8a04' },
     { l: '어학 가점 (영어+중국어+일본어)', v: (view.eng_pts || 0) + (view.cn_pts || 0) + (view.jp_pts || 0), c: '#0284c7' },
   ]
 
@@ -410,6 +412,8 @@ function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }) {
     leave_years: e.leave_years ?? 0,
     backfill_full_tenure: !!e.backfill_full_tenure,
     award_pts: e.award_pts ?? 0,
+    award_ext_pts: e.award_ext_pts ?? '',
+    award_int_pts: e.award_int_pts ?? '',
   })
   // 겸직 — 각 줄마다 부문/본부/팀('' | '__custom__' | 값)과 직책, 직접 입력값은 custom에
   const [posts, setPosts] = useState(() => concurrentPostsOf(e).map((p) => ({
@@ -492,7 +496,15 @@ function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }) {
       leave_end_date: form.leave_end_date || null,
       leave_years: autoLeaveYears !== null ? autoLeaveYears / 12 : Number(form.leave_years) || 0,
       backfill_full_tenure: form.backfill_full_tenure,
-      award_pts: Number(form.award_pts) || 0,
+    }
+    // 포상: 대외/사내 중 하나라도 입력하면 나눠서 저장(한도 적용) + 합계 칸(award_pts)도 같은 값으로 맞춤.
+    // 둘 다 비워두면 예전 합계 칸만 그대로 씀(대외/사내 구분 전 데이터)
+    const splitEntered = form.award_ext_pts !== '' || form.award_int_pts !== ''
+    if (splitEntered) {
+      const split = { award_ext_pts: Number(form.award_ext_pts) || 0, award_int_pts: Number(form.award_int_pts) || 0 }
+      Object.assign(patch, split, { award_pts: awardPts(split) })
+    } else {
+      patch.award_pts = Number(form.award_pts) || 0
     }
     // 겸직은 바뀌었을 때만 보냄 — 마이그레이션 전 DB(컬럼 없음)에서도 나머지 수정은 되게
     const nextPosts = cleanPosts()
@@ -502,7 +514,9 @@ function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }) {
       setSaving(false)
       setError(/concurrent_posts/.test(err.message)
         ? '겸직 칸이 아직 DB에 없어요 — supabase/migrations/2026-10-20_concurrent_posts.sql 을 먼저 실행해주세요.'
-        : err.message)
+        : /award_(ext|int)_pts/.test(err.message)
+          ? '대외/사내 포상 칸이 아직 DB에 없어요 — supabase/migrations/2026-12-23_award_split.sql 을 먼저 실행해주세요. (그 전엔 대외·사내 칸을 비우고 저장하면 예전처럼 합계로 저장돼요)'
+          : err.message)
       return
     }
     // 입·퇴사 관리(입사자 목록)도 같은 입사일로 맞춤
@@ -629,8 +643,20 @@ function EditEmployeeModal({ employee, onClose, onSaved, onDeleted }) {
           </div>
         )}
 
-        <label style={lbl}>포상가점</label>
-        <input style={field} type="number" step="0.5" value={form.award_pts} onChange={set('award_pts')} />
+        <label style={lbl}>포상가점 — 대외 건당 2P(최대 {AWARD_EXT_CAP}P) · 사내 건당 1P(최대 {AWARD_INT_CAP}P)</label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input style={field} type="number" step="0.5" min="0" placeholder="대외 포상 P" value={form.award_ext_pts} onChange={set('award_ext_pts')} />
+          <input style={field} type="number" step="0.5" min="0" placeholder="사내 포상 P" value={form.award_int_pts} onChange={set('award_int_pts')} />
+        </div>
+        {!hasAwardSplit(e) && (form.award_ext_pts === '' && form.award_int_pts === '') && (
+          <div style={{ fontSize: 11, color: '#b45309', marginTop: 4 }}>
+            예전 방식(합계) {Number(e.award_pts || 0)}P로 들어가 있어요. 대외·사내로 나눠 입력하면 그때부터 한도가 적용돼요.
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
+              <span>합계 그대로 둘 때:</span>
+              <input style={{ ...field, width: 90, marginBottom: 0 }} type="number" step="0.5" value={form.award_pts} onChange={set('award_pts')} />
+            </div>
+          </div>
+        )}
 
         <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 10 }}>
           어학·자격가점·기술성과는 상세화면의 "어학"·"자격증"·"기술성과" 카드에서, 비고(+/−/o)와 정성평가 코멘트
@@ -953,14 +979,16 @@ function CertSection({ employeeId, entries, entriesError, onChanged }) {
     }
   }
 
+  const reviewDate = certReviewDate()
   const byCat = {}
-  ;(entries || []).forEach((e) => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.points || 0) })
+  ;(entries || []).filter((e) => isCertValid(e, reviewDate)).forEach((e) => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.points || 0) })
 
   return (
     <div style={crd}>
       <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>🎓 자격증</div>
       <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 16 }}>
-        전문자격: 건당 3P(최대 6P) · 직무 유관 자격: 건당 1P(최대 3P) — 카테고리 상한을 넘을 경우는 반영되지 않습니다.
+        전문자격(국가전문자격·기술사·기능장·기사): 건당 3P(최대 6P) · 직무자격(산업기사·국가공인 민간자격·말하기 외 어학시험): 건당 1P(최대 3P) — 카테고리 상한을 넘을 경우는 반영되지 않습니다.
+        유효기간이 있는 자격은 승진 심사 기준일({reviewDate})에 유효한 것만 반영되고, 유효기간이 없으면 평생 인정이에요.
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
@@ -982,7 +1010,9 @@ function CertSection({ employeeId, entries, entriesError, onChanged }) {
             <div key={row.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid #f8fafc' }}>
               <Bd color="#6366f1" bg="#eef2ff">{row.category}</Bd>
               <div style={{ flex: 1, fontSize: 13, color: '#334155' }}>{row.name}</div>
-              <div style={{ fontSize: 11, color: '#94a3b8', minWidth: 90 }}>{row.valid_until ? `~${row.valid_until}` : '평생인정'}</div>
+              <div style={{ fontSize: 11, color: isCertValid(row, reviewDate) ? '#94a3b8' : R, minWidth: 90 }}>
+                {row.valid_until ? `~${row.valid_until}` : '평생인정'}{!isCertValid(row, reviewDate) && ' · 만료(미반영)'}
+              </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: '#6366f1', minWidth: 32, textAlign: 'right' }}>{row.points}P</div>
               <button
                 type="button" onClick={() => remove(row.id)} title="삭제"
@@ -1063,7 +1093,8 @@ function TechSection({ employeeId, entries, entriesError, onChanged }) {
     <div style={crd}>
       <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>🔬 기술성과 (특허·논문)</div>
       <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 16 }}>
-        해외특허·국제논문 건당 2P · 국내특허·국내논문 건당 1.5P · 실용신안 건당 1P · 디자인 건당 0.5P (합계 최대 4P) — 상한을 넘을 경우는 반영되지 않습니다.
+        해외특허·국제논문 건당 2P · 국내특허·국내논문 건당 1.5P · 실용신안 건당 1P · 디자인 건당 0.5P (합계 최대 4P) — 상한을 넘을 경우는 반영되지 않습니다.<br />
+        현 직급으로 승진한 뒤(현 승진 차수 안)에 등록·게재된 실적만 확인해서 입력해주세요. 공동 발명자·저자는 50%로 입력.
       </div>
 
       <div style={{ marginBottom: 16 }}>
