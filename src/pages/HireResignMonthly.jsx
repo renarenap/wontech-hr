@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { P, G, O, R, B, Y, orgPath } from '../lib/constants'
-import { Bd, Check, KpiRow, LocationBadges, Prog, crd, thS, tdS, Loading, ErrorBox, dDayFrom, monthLabel, Modal, btnGhost, todayStr } from '../components/ui'
+import { Bd, Check, KpiRow, LocationBadges, Prog, crd, thS, tdS, Loading, ErrorBox, dDayFrom, monthLabel, Modal, btnGhost, btnPrimary, field, todayStr } from '../components/ui'
 import { CHECK_FIELDS as HIRE_CHECKS } from './Hire'
 import { CHECK_FIELDS as RESIGN_CHECKS } from './Resign'
 
@@ -42,6 +42,8 @@ export default function HireResignMonthly() {
   const [error, setError] = useState(null)
   const [showAll, setShowAll] = useState(false)
   const [sel, setSel] = useState(null) // { kind: 'hire' | 'resign', id }
+  const [dateEdit, setDateEdit] = useState(null) // 상세 창에서 날짜 고치는 중이면 새 날짜 문자열
+  const [dateSaving, setDateSaving] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -69,6 +71,32 @@ export default function HireResignMonthly() {
     setList(list.map((x) => (x.id === s.id ? derive({ ...x, [field]: next }, checks, dateKey) : x)))
     const { error } = await supabase.from(table).update({ [field]: next }).eq('id', s.id)
     if (error) setError(error)
+  }
+  // 입사일·최종 근무일 고치기 (연도를 잘못 넣은 경우 등)
+  // 입사일은 직원 명단(employees)·온보딩에도 같은 날짜로 맞춤 — 이름 + 예전 입사일이 같은 직원 1명일 때만
+  const saveDate = async () => {
+    const next = dateEdit
+    if (!next || next === s[dateKey]) { setDateEdit(null); return }
+    setDateSaving(true)
+    try {
+      const { error: e1 } = await supabase.from(table).update({ [dateKey]: next }).eq('id', s.id)
+      if (e1) throw e1
+      if (sel.kind === 'hire') {
+        const { data: emps, error: e2 } = await supabase.from('employees').select('id').eq('name', s.name).eq('join_date', s.join_date)
+        if (e2) throw e2
+        if (emps?.length === 1) {
+          const { error: e3 } = await supabase.from('employees').update({ join_date: next }).eq('id', emps[0].id)
+          if (e3) throw e3
+          const { error: e4 } = await supabase.from('onboarding').update({ join_date: next }).eq('employee_id', emps[0].id)
+          if (e4) throw e4
+        }
+      }
+      setList(list.map((x) => (x.id === s.id ? derive({ ...x, [dateKey]: next }, checks, dateKey) : x)))
+      setDateEdit(null)
+    } catch (err) {
+      setError(err)
+    }
+    setDateSaving(false)
   }
   const remove = async (kind, row) => {
     if (!window.confirm(`${row.name} ${kind === 'hire' ? '입사' : '퇴사'} 항목을 삭제할까요?`)) return
@@ -145,7 +173,7 @@ export default function HireResignMonthly() {
       )}
 
       {s && (
-        <Modal title={`${s.name} · ${sel.kind === 'hire' ? '입사' : '퇴사'}`} onClose={() => setSel(null)} width={440}>
+        <Modal title={`${s.name} · ${sel.kind === 'hire' ? '입사' : '퇴사'}`} onClose={() => { setSel(null); setDateEdit(null) }} width={440}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
             <LocationBadges locations={s.locations} />
             <div style={{ fontSize: 12, color: '#64748b' }}>{orgPath(s)} · {s.rank}{s.hire_type ? ` · ${s.hire_type}` : ''}{s.reason ? ` · ${s.reason}` : ''}</div>
@@ -153,7 +181,20 @@ export default function HireResignMonthly() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
             <div style={{ background: '#f8fafc', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 11, color: '#64748b' }}>{sel.kind === 'hire' ? '입사일' : '최종 근무일'}</div>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{s[dateKey] || '-'}</div>
+              {dateEdit === null ? (
+                <div style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {s[dateKey] || '-'}
+                  <button type="button" style={{ ...btnGhost, padding: '2px 8px', fontSize: 11 }} onClick={() => setDateEdit(s[dateKey] || '')}>수정</button>
+                </div>
+              ) : (
+                <div>
+                  <input type="date" style={{ ...field, marginBottom: 6, padding: '5px 8px' }} value={dateEdit} onChange={(e) => setDateEdit(e.target.value)} />
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" style={{ ...btnPrimary, padding: '4px 10px', fontSize: 11 }} disabled={dateSaving || !dateEdit} onClick={saveDate}>{dateSaving ? '저장 중…' : '저장'}</button>
+                    <button type="button" style={{ ...btnGhost, padding: '4px 10px', fontSize: 11 }} onClick={() => setDateEdit(null)}>취소</button>
+                  </div>
+                </div>
+              )}
             </div>
             <div style={{ background: '#f8fafc', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 11, color: '#64748b' }}>상태</div>
