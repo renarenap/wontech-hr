@@ -204,7 +204,10 @@ export default function EmployeeDetail() {
               <div><div style={fl}>진급 기준</div><div style={fv}>{view.threshold}P</div></div>
             </>
           ) : (
-            <div style={{ gridColumn: 'span 2' }}><div style={fl}>승진포인트 기준</div><div style={{ ...fv, color: '#94a3b8' }}>해당없음 (임원은 별도 승진 기준을 두지 않음)</div></div>
+            <>
+              <div><div style={fl}>체류연한</div><div style={fv}>{view.effectiveLevel ?? 0}년</div></div>
+              <div><div style={fl}>진급 기준</div><div style={{ ...fv, color: '#94a3b8' }}>해당없음 (승진 기준을 두지 않는 직급)</div></div>
+            </>
           )}
         </div>
         {(view.engGated || view.eng_pts > 0 || view.cn_pts > 0 || view.jp_pts > 0) && (
@@ -307,7 +310,7 @@ export default function EmployeeDetail() {
           {view.hasCriteria ? (
             <div style={{ marginTop: 8 }}><Prog current={view.currentPts} max={view.threshold} /></div>
           ) : (
-            <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>승진포인트 추적 대상이 아니에요.</div>
+            <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>승진 기준이 없는 직급이라 쌓인 포인트만 보여드려요.</div>
           )}
         </div>
       </div>

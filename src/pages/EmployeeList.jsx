@@ -560,7 +560,9 @@ export default function EmployeeList() {
                       )}
                     </div>
                   </td>
-                  <td style={tdS}><span style={{ color: e.gap > 0 ? R : G, fontWeight: 600 }}>{e.gap > 0 ? `-${e.gap}P` : '충족'}</span></td>
+                  <td style={tdS}>{e.hasCriteria
+                    ? <span style={{ color: e.gap > 0 ? R : G, fontWeight: 600 }}>{e.gap > 0 ? `-${e.gap}P` : '충족'}</span>
+                    : <span style={{ color: '#94a3b8' }}>—</span>}</td>
                   <td style={tdS} onClick={(ev) => ev.stopPropagation()}>
                     {e.leaveYears > 0 ? (
                       <Tip content={`근무 ${e.level || 0}년 + 휴직 ${e.leaveYears}년 = ${e.effectiveLevel}년`}>

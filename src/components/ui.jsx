@@ -65,7 +65,8 @@ export function SB({ status }) {
 
 // 연차를 체류연한 기준으로 칸칸이 채워지는 막대(에너지바)로 보여줌. 기준을 넘긴 연차는 +N 뱃지로 눈에 띄게 표시.
 export function TenureBar({ level, reqTenure }) {
-  if (!reqTenure || reqTenure <= 0) return <span style={{ fontSize: 11, color: '#94a3b8' }}>해당없음</span>
+  // 승진 기준이 없는 직급(부장·수석연구원 0/0, 임원 등)은 막대 없이 체류 연수만 숫자로 보여줌
+  if (!reqTenure || reqTenure <= 0) return <span style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{level ?? 0}년</span>
   const lvl = level || 0
   const met = lvl >= reqTenure
   const filled = Math.min(Math.max(lvl, 0), reqTenure)
@@ -99,6 +100,8 @@ export function TenureBar({ level, reqTenure }) {
 }
 
 export function Prog({ current, max, showLabel = true }) {
+  // 진급 기준이 없으면(0P) 막대·"28/0" 대신 쌓인 포인트만 숫자로
+  if (!(max > 0)) return <span style={{ fontSize: 12, color: '#475569', fontWeight: 700 }}>{current}P</span>
   const pct = max > 0 ? (current / max) * 100 : 0
   const color = pct >= 100 ? G : pct >= 70 ? P : pct >= 40 ? Y : R
   return (

@@ -125,7 +125,9 @@ export function deriveEmployee(employee, evaluations, rankCriteriaMap, leaveRate
   const hasCriteria = req_tenure > 0 || threshold > 0
 
   const R = evalCount(evaluations)
-  const backfillPts = hasCriteria ? computeBackfill(employee.level, R, rc, employee.backfill_full_tenure) : 0
+  // 부장·수석연구원처럼 체류연한·진급P를 0/0(승진 기준 없음)으로 둔 직급도 기준표 행(rc)이 있으면 인정포인트는 그대로 쌓아서
+  // 총 포인트를 계속 볼 수 있게 함 — 기준표에 아예 없는 임원(이사 등)만 0
+  const backfillPts = rc ? computeBackfill(employee.level, R, rc, employee.backfill_full_tenure) : 0
   // 휴직: 평가 없이 연차당 무조건 6P(직급 기준점수와 무관) + 체류연한에도 그대로 합산
   // (경력직/평가 인정포인트와 별개 항목이라 겹쳐 계산되지 않음 — computeBackfill은 employee.level만 보고 계산됨)
   // 2026.12.08 결정: 휴직기간 포인트·연차는 당분간 계산에 넣지 않음 — 복직 후 따로 재정산.
