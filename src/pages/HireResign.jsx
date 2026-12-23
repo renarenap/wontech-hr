@@ -12,16 +12,31 @@ function SectionTitle({ icon, children }) {
 
 // ═══ 공용 로직: 승진포인트 employees 데이터에 입사자 추가 (+ 온보딩/입사체크리스트) ═══
 // req_tenure/threshold는 더 이상 employees 행에 저장하지 않고 rank_criteria 파라미터 테이블에서 읽어옴(하드코딩 금지)
-async function addHireToRoster({ name, division = null, dept, team = null, locations = [], rank, track, role = '팀원', join_date, level = 0, backfillFullTenure = false }) {
-  const { data: emp, error: e1 } = await supabase
-    .from('employees')
-    .insert({
-      name, division, dept, team, locations, rank, track, role: (role || '').trim() || '팀원', level: Number(level) || 0, req_tenure: 0, threshold: 0, base_pts: 0,
-      backfill_full_tenure: backfillFullTenure, join_date: join_date || null,
-    })
-    .select()
-    .single()
+// existingEmployeeId: 직원 명단에 이미 있는 같은 사람(예: 명단에 먼저 넣어둔 입사 예정자)을 입사자로 올릴 때 —
+// 새 직원을 만들지 않고 그 직원 정보를 폼 내용(입사일 포함)으로 고쳐서 중복 등록을 막음
+async function addHireToRoster({ name, division = null, dept, team = null, locations = [], rank, track, role = '팀원', join_date, level = 0, backfillFullTenure = false, existingEmployeeId = null }) {
+  const empFields = {
+    name, division, dept, team, locations, rank, track, role: (role || '').trim() || '팀원', level: Number(level) || 0,
+    backfill_full_tenure: backfillFullTenure, join_date: join_date || null,
+  }
+  const { data: emp, error: e1 } = existingEmployeeId
+    // 기존 직원은 직책·레벨 등 다른 값은 그대로 두고 소속·직위·직군·입사일만 고침
+    ? await supabase.from('employees').update({ name, division, dept, team, rank, track, join_date: join_date || null, ...(locations.length ? { locations } : {}) }).eq('id', existingEmployeeId).select().single()
+    : await supabase.from('employees').insert({ ...empFields, req_tenure: 0, threshold: 0, base_pts: 0 }).select().single()
   if (e1) throw new Error(e1.message)
+
+  if (existingEmployeeId) {
+    // 이미 온보딩이 있으면 날짜만 맞추고 새로 만들지 않음
+    const { data: obs, error: eo } = await supabase.from('onboarding').select('id').eq('employee_id', emp.id)
+    if (eo) throw new Error(eo.message)
+    if (obs?.length) {
+      const { error: eu } = await supabase.from('onboarding').update({ join_date }).eq('employee_id', emp.id)
+      if (eu) throw new Error(eu.message)
+      const { error: eh } = await supabase.from('hires').insert({ name, division, dept, team, locations, rank, join_date, status: '입사확정' })
+      if (eh) throw new Error(eh.message)
+      return emp
+    }
+  }
 
   const { data: ob, error: e2 } = await supabase
     .from('onboarding')
@@ -260,6 +275,7 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
   const [trackTouched, setTrackTouched] = useState(!!initial.track)
   const [level, setLevel] = useState(initial.level ?? 0)
   const [backfillFullTenure, setBackfillFullTenure] = useState(false)
+  const [linkedEmp, setLinkedEmp] = useState(null) // 직원 명단의 같은 사람으로 입사 등록(중복 없이)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -387,6 +403,18 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
       .slice(0, 6)
   }, [roster, name])
 
+  // "같은 사람이에요" — 그 직원의 소속·직위를 폼에 채워두고, 입사일은 직접 맞게 고치게 함
+  const linkEmployee = (e) => {
+    setLinkedEmp(e)
+    if (e.division) { setDivision(e.division); setCustomDivision('') }
+    if (e.dept) { setDept(e.dept); setCustomDept('') }
+    if (e.team) { setTeam(e.team); setCustomTeam('') }
+    if (e.rank) setRank(e.rank)
+    if (!joinDate && e.join_date) setJoinDate(e.join_date)
+  }
+  // 이름을 바꾸면 연결 해제
+  useEffect(() => { if (linkedEmp && linkedEmp.name !== name.trim()) setLinkedEmp(null) }, [name, linkedEmp])
+
   // 상위 선택이 바뀌면 하위에 골라둔 값이 새 목록에 없을 수도 있어서 리셋
   const changeDivision = (v) => { setDivision(v); setCustomDivision(''); setDept(''); setCustomDept(''); setTeam(''); setCustomTeam(''); setOrgHint('') }
   // 본부를 고르면 부문이 비어 있을 때 그 본부가 속한 부문을 채움 (명단상 한 부문에만 있을 때)
@@ -417,15 +445,24 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
     if (!track) { setError('직군을 선택해주세요.'); return }
 
     setSaving(true)
+    if (linkedEmp) {
+      // 이미 입·퇴사 관리에 있는 사람이면 새로 넣지 말고 거기서 입사일을 고치게 안내
+      const { data: hs, error: eH } = await supabase.from('hires').select('join_date').eq('name', name.trim())
+      if (eH) { setError(eH.message); setSaving(false); return }
+      if (hs?.length) {
+        setError(`${name.trim()} 님은 입·퇴사 관리에 이미 있어요 (입사일 ${hs.map((h) => h.join_date).join(', ')}). 목록에서 이름을 눌러 입사일 [수정]으로 고쳐주세요. 지난 달이면 맨 아래 "이전 달 더 보기"에 있어요.`)
+        setSaving(false); return
+      }
+    }
     // 같은 이름이 이미 있으면 동명이인인지(진짜 다른 사람인지) 한 번 확인 — 같은 사람을 실수로 두 번 등록하는 걸 막기 위함
-    const { data: sameName, error: eDup } = await supabase.from('employees').select('name, division, dept, team, rank, join_date').eq('name', name.trim())
+    const { data: sameName, error: eDup } = linkedEmp ? { data: [] } : await supabase.from('employees').select('name, division, dept, team, rank, join_date').eq('name', name.trim())
     if (eDup) { setError(eDup.message); setSaving(false); return }
     if (sameName?.length > 0) {
       const list = sameName.map((e) => `· ${e.name} (${orgPath(e) || '소속 없음'} · ${e.rank || '-'}${e.join_date ? ` · 입사 ${e.join_date}` : ''})`).join('\n')
       if (!window.confirm(`같은 이름의 직원이 이미 있어요:\n${list}\n\n동명이인(다른 사람)이 맞으면 [확인]을 눌러 등록해주세요.`)) { setSaving(false); return }
     }
     try {
-      const emp = await addHireToRoster({ name: name.trim(), division: divisionVal || null, dept: deptVal || null, team: teamVal || null, locations, rank, track, role, join_date: joinDate, level, backfillFullTenure })
+      const emp = await addHireToRoster({ name: name.trim(), division: divisionVal || null, dept: deptVal || null, team: teamVal || null, locations, rank, track, role, join_date: joinDate, level, backfillFullTenure, existingEmployeeId: linkedEmp?.id || null })
       onCreated(emp)
     } catch (err) {
       setError(err.message)
@@ -444,11 +481,19 @@ export function QuickAddHireModal({ onClose, onCreated, initial = {} }) {
               {nameMatches.some((e) => e.name === name.trim()) ? '⚠️ 같은 이름의 직원이 이미 있어요 — 동명이인이 맞는지 확인해주세요' : '비슷한 이름의 기존 직원'}
             </div>
             {nameMatches.map((e) => (
-              <div key={e.id} style={{ color: '#475569', padding: '2px 0' }}>
+              <div key={e.id} style={{ color: '#475569', padding: '2px 0', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <b>{e.name}</b>
-                <span style={{ color: '#94a3b8', marginLeft: 8 }}>{orgPath(e) || '소속 없음'} · {e.rank || '-'}{e.join_date ? ` · 입사 ${e.join_date}` : ''}</span>
+                <span style={{ color: '#94a3b8' }}>{orgPath(e) || '소속 없음'} · {e.rank || '-'}{e.join_date ? ` · 입사 ${e.join_date}` : ''}</span>
+                {e.name === name.trim() && (linkedEmp?.id === e.id ? (
+                  <button type="button" style={{ ...btnGhost, padding: '2px 8px', fontSize: 11, color: G, borderColor: G }} onClick={() => setLinkedEmp(null)}>✓ 이 사람으로 등록 (취소)</button>
+                ) : (
+                  <button type="button" style={{ ...btnGhost, padding: '2px 8px', fontSize: 11 }} onClick={() => linkEmployee(e)}>같은 사람이에요</button>
+                ))}
               </div>
             ))}
+            {linkedEmp && (
+              <div style={{ color: G, marginTop: 4 }}>새 직원을 만들지 않고, 이 직원의 정보(입사일 포함)를 아래 내용으로 고쳐서 입사자로 올려요.</div>
+            )}
           </div>
         )}
 
