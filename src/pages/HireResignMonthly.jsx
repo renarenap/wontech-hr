@@ -80,7 +80,7 @@ export default function HireResignMonthly() {
       supabase.from('hires').select('*').order('join_date', { ascending: false }),
       supabase.from('resignations').select('*').order('last_day', { ascending: false }),
       supabase.from('employees').select('id, name, join_date, division, dept, team, rank'),
-      supabase.from('employees_archive').select('original_id, name, join_date, resign_date, track, role').order('archived_at', { ascending: false }),
+      supabase.from('employees_archive').select('id, original_id, name, join_date, resign_date, track, role').order('archived_at', { ascending: false }),
     ]).then(([h, r, e, a]) => {
       if (h.error || r.error) { setError(h.error || r.error); return }
       setEmps(e.data || [])
@@ -101,9 +101,10 @@ export default function HireResignMonthly() {
   const s = sel && list.find((x) => x.id === sel.id)
   const archived = s && sel.kind === 'resign' ? findArchived(archive, s) : null
 
-  // 행 클릭: 직원 정보가 있으면 정보창(직원 상세)으로, 없으면 이 화면의 창으로
+  // 행 클릭: 입사자는 직원 정보가 있으면 정보창(직원 상세)으로, 없으면 이 화면의 창으로.
+  // 퇴사자는 항상 이 화면의 창으로 — 퇴사일(최종 근무일)을 바로 고칠 수 있게 (직원 정보는 창 안의 버튼으로)
   const openRow = (kind, r) => {
-    const emp = findEmployee(emps, r, kind)
+    const emp = kind === 'hire' ? findEmployee(emps, r, kind) : null
     if (emp) navigate(`/employees/${emp.id}`)
     else setSel({ kind, id: r.id })
   }
@@ -134,6 +135,11 @@ export default function HireResignMonthly() {
           if (e4) throw e4
           setEmps((prev) => prev.map((e) => (e.id === empId ? { ...e, join_date: next } : e)))
         }
+      } else if (archived?.id && (!archived.resign_date || archived.resign_date === s.last_day)) {
+        // 퇴사 처리된 분이면 보관 기록(퇴사 직원 목록)의 퇴사일도 같이 맞춤
+        const { error: e5 } = await supabase.from('employees_archive').update({ resign_date: next }).eq('id', archived.id)
+        if (e5) throw e5
+        setArchive((prev) => prev.map((a) => (a.id === archived.id ? { ...a, resign_date: next } : a)))
       }
       setList(list.map((x) => (x.id === s.id ? derive({ ...x, [dateKey]: next }, checks, dateKey) : x)))
       setDateEdit(null)
@@ -234,6 +240,9 @@ export default function HireResignMonthly() {
               </div>
             </div>
           )}
+          {sel.kind === 'resign' && findEmployee(emps, s, 'resign') && (
+            <button type="button" style={{ ...btnGhost, marginBottom: 12, fontSize: 12 }} onClick={() => navigate(`/employees/${findEmployee(emps, s, 'resign').id}`)}>직원 정보창 열기 →</button>
+          )}
           {!findEmployee(emps, s, sel.kind) && (
             <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12 }}>
               {sel.kind === 'resign'
@@ -243,7 +252,7 @@ export default function HireResignMonthly() {
           )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
             <div style={{ background: '#f8fafc', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 11, color: '#64748b' }}>{sel.kind === 'hire' ? '입사일' : '최종 근무일'}</div>
+              <div style={{ fontSize: 11, color: '#64748b' }}>{sel.kind === 'hire' ? '입사일' : '퇴사일 (최종 근무일)'}</div>
               {dateEdit === null ? (
                 <div style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                   {s[dateKey] || '-'}
@@ -295,7 +304,7 @@ function MonthTable({ kind, rows, dateKey, dateLabel, statusOf, progLabel, onOpe
                   onClick={() => onOpen(r)}
                   onMouseEnter={(ev) => { if (selId !== r.id) ev.currentTarget.style.background = '#f8fafc' }}
                   onMouseLeave={(ev) => { if (selId !== r.id) ev.currentTarget.style.background = 'transparent' }}>
-                  <td style={{ ...tdS, padding: '9px 8px', fontWeight: 600, color: hasEmp(r) ? P : undefined }} title={hasEmp(r) ? '누르면 직원 정보창으로 이동' : undefined}>{r.name}</td>
+                  <td style={{ ...tdS, padding: '9px 8px', fontWeight: 600, color: hasEmp(r) ? P : undefined }} title={kind === 'hire' ? (hasEmp(r) ? '누르면 직원 정보창으로 이동' : undefined) : '누르면 퇴사일 수정·체크리스트 창이 열려요'}>{r.name}</td>
                   <td style={{ ...tdS, padding: '9px 8px', color: '#64748b', whiteSpace: 'normal', minWidth: 120 }}>{org}</td>
                   <td style={{ ...tdS, padding: '9px 8px' }}>{rank}</td>
                   <td style={{ ...tdS, padding: '9px 8px' }}>{r[dateKey] || '-'}</td>
