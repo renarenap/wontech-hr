@@ -24,7 +24,13 @@ export async function syncHireFromEmployee(before, after) {
 
   const orgFields = { name: after.name, division: after.division, dept: after.dept, team: after.team, rank: after.rank, locations: after.locations || [] }
   if (target) {
-    if (target.join_date !== joinDate || target.name !== after.name) {
+    // 입사일·이름뿐 아니라 소속(부문·본부·팀)·직급·근무지가 바뀌어도 입사자 행에 반영
+    const { data: cur, error: e4 } = await supabase.from('hires').select('division, dept, team, rank, locations').eq('id', target.id).single()
+    if (e4) throw e4
+    const changed = target.join_date !== joinDate || target.name !== after.name
+      || ['division', 'dept', 'team', 'rank'].some((k) => (cur[k] || null) !== (orgFields[k] || null))
+      || JSON.stringify(cur.locations || []) !== JSON.stringify(orgFields.locations)
+    if (changed) {
       const { error } = await supabase.from('hires').update({ ...orgFields, join_date: joinDate }).eq('id', target.id)
       if (error) throw error
     }
