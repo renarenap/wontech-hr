@@ -79,7 +79,7 @@ export default function HireResignMonthly() {
     Promise.all([
       supabase.from('hires').select('*').order('join_date', { ascending: false }),
       supabase.from('resignations').select('*').order('last_day', { ascending: false }),
-      supabase.from('employees').select('id, name, join_date'),
+      supabase.from('employees').select('id, name, join_date, division, dept, team, rank'),
       supabase.from('employees_archive').select('original_id, name, join_date, resign_date, track, role').order('archived_at', { ascending: false }),
     ]).then(([h, r, e, a]) => {
       if (h.error || r.error) { setError(h.error || r.error); return }
@@ -197,11 +197,11 @@ export default function HireResignMonthly() {
             <div style={twoCols}>
               <MonthTable
                 kind="hire" rows={hs} dateKey="join_date" dateLabel="입사일" statusOf={hireStatus} progLabel="준비"
-                onOpen={(r) => openRow('hire', r)} onChecklist={(r) => setSel({ kind: 'hire', id: r.id })} hasEmp={(r) => !!findEmployee(emps, r, 'hire')} onRemove={(r) => remove('hire', r)} selId={sel?.kind === 'hire' ? sel.id : null}
+                onOpen={(r) => openRow('hire', r)} onChecklist={(r) => setSel({ kind: 'hire', id: r.id })} hasEmp={(r) => !!findEmployee(emps, r, 'hire')} empOf={(r) => findEmployee(emps, r, 'hire')} onRemove={(r) => remove('hire', r)} selId={sel?.kind === 'hire' ? sel.id : null}
               />
               <MonthTable
                 kind="resign" rows={rs} dateKey="last_day" dateLabel="최종 근무일" statusOf={resignStatus} progLabel="처리"
-                onOpen={(r) => openRow('resign', r)} onChecklist={(r) => setSel({ kind: 'resign', id: r.id })} hasEmp={(r) => !!findEmployee(emps, r, 'resign')} onRemove={(r) => remove('resign', r)} selId={sel?.kind === 'resign' ? sel.id : null}
+                onOpen={(r) => openRow('resign', r)} onChecklist={(r) => setSel({ kind: 'resign', id: r.id })} hasEmp={(r) => !!findEmployee(emps, r, 'resign')} empOf={(r) => findEmployee(emps, r, 'resign')} onRemove={(r) => remove('resign', r)} selId={sel?.kind === 'resign' ? sel.id : null}
               />
             </div>
           </div>
@@ -274,7 +274,7 @@ export default function HireResignMonthly() {
   )
 }
 
-function MonthTable({ kind, rows, dateKey, dateLabel, statusOf, progLabel, onOpen, onChecklist, hasEmp, onRemove, selId }) {
+function MonthTable({ kind, rows, dateKey, dateLabel, statusOf, progLabel, onOpen, onChecklist, hasEmp, empOf, onRemove, selId }) {
   const accent = kind === 'hire' ? G : O
   return (
     <div style={{ ...crd, marginBottom: 0, padding: '12px 16px', borderTop: `3px solid ${accent}`, overflowX: 'auto' }}>
@@ -286,14 +286,18 @@ function MonthTable({ kind, rows, dateKey, dateLabel, statusOf, progLabel, onOpe
           <tbody>
             {rows.map((r) => {
               const st = statusOf(r)
+              // 소속·직급은 직원 정보(직원관리)에 연결된 사람이면 그쪽 최신 값으로 — 직원관리에서 팀을 옮겨도 여기 바로 반영
+              const emp = empOf(r)
+              const org = (emp && orgPath(emp)) || orgPath(r)
+              const rank = emp?.rank || r.rank
               return (
                 <tr key={r.id} style={{ cursor: 'pointer', background: selId === r.id ? '#FFF5F0' : 'transparent' }}
                   onClick={() => onOpen(r)}
                   onMouseEnter={(ev) => { if (selId !== r.id) ev.currentTarget.style.background = '#f8fafc' }}
                   onMouseLeave={(ev) => { if (selId !== r.id) ev.currentTarget.style.background = 'transparent' }}>
                   <td style={{ ...tdS, padding: '9px 8px', fontWeight: 600, color: hasEmp(r) ? P : undefined }} title={hasEmp(r) ? '누르면 직원 정보창으로 이동' : undefined}>{r.name}</td>
-                  <td style={{ ...tdS, padding: '9px 8px', color: '#64748b', whiteSpace: 'normal', minWidth: 120 }}>{orgPath(r)}</td>
-                  <td style={{ ...tdS, padding: '9px 8px' }}>{r.rank}</td>
+                  <td style={{ ...tdS, padding: '9px 8px', color: '#64748b', whiteSpace: 'normal', minWidth: 120 }}>{org}</td>
+                  <td style={{ ...tdS, padding: '9px 8px' }}>{rank}</td>
                   <td style={{ ...tdS, padding: '9px 8px' }}>{r[dateKey] || '-'}</td>
                   <td style={{ ...tdS, padding: '9px 8px' }}><Bd color={st.c} bg={st.bg}>{st.text}</Bd><DLeft d={r.dDay} /></td>
                   <td style={{ ...tdS, padding: '9px 8px' }} title="눌러서 체크리스트 보기" onClick={(e) => { e.stopPropagation(); onChecklist(r) }}><Prog current={r.done} max={r.total} /></td>
