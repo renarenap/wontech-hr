@@ -9,7 +9,7 @@ import { syncHireFromEmployee } from '../lib/hireSync'
 import { fetchEvalComments, addEvalComment, deleteEvalComment } from '../lib/evalComments'
 import { fetchNoteEntries, addNoteEntry, deleteNoteEntry } from '../lib/noteEntries'
 import {
-  fetchCertEntries, addCertEntry, deleteCertEntry, isCertValid, certReviewDate, awardPts, hasAwardSplit, AWARD_EXT_CAP, AWARD_INT_CAP, CERT_CATEGORY_CAP, CERT_CATEGORY_DEFAULT_PTS, CERT_CATEGORIES,
+  withLiveCertPts, fetchCertEntries, addCertEntry, deleteCertEntry, isCertValid, certReviewDate, awardPts, hasAwardSplit, AWARD_EXT_CAP, AWARD_INT_CAP, CERT_CATEGORY_CAP, CERT_CATEGORY_DEFAULT_PTS, CERT_CATEGORIES,
   fetchTechEntries, addTechEntry, deleteTechEntry, TECH_CATEGORY_DEFAULT_PTS, TECH_CATEGORIES, TECH_TOTAL_CAP,
 } from '../lib/certTech'
 import { SB, Bd, NoteFlagBadge, LocationBadges, LocationPicker, CascadeSelect, RoleSelect, Prog, TenureBar, Tip, crd, Loading, ErrorBox, Modal, field, label as lbl, btnPrimary, btnGhost } from '../components/ui'
