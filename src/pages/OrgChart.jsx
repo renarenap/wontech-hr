@@ -95,17 +95,44 @@ export default function OrgChart() {
   const [editing, setEditing] = useState(null)
   const [showDiagram, setShowDiagram] = useState(true)
   const detailRef = useRef(null)
+  // 조직도 기록(아카이브) — snapshots: 목록(null=로딩, false=테이블 없음), viewSnap: 지금 보고 있는 기록(null=현재 조직도)
+  const [snapshots, setSnapshots] = useState(null)
+  const [viewSnap, setViewSnap] = useState(null)
+  const [snapModal, setSnapModal] = useState(false)
 
   const load = async () => {
     const { data, error } = await supabase.from('employees').select('*')
     if (error) { setError(error); return }
     setEmps((data || []).map((e) => ({ ...e, division: norm(e.division), dept: norm(e.dept), team: norm(e.team) })))
   }
-  useEffect(() => { load() }, [])
+  const loadSnapshots = async () => {
+    const { data, error: err } = await supabase.from('org_snapshots').select('id, snapshot_date, title, memo, created_at').order('snapshot_date', { ascending: false }).order('created_at', { ascending: false })
+    setSnapshots(err ? false : data || [])
+  }
+  useEffect(() => { load(); loadSnapshots() }, [])
+
+  const openSnapshot = async (id) => {
+    if (!id) { setViewSnap(null); setSelKey(null); return }
+    const { data, error: err } = await supabase.from('org_snapshots').select('*').eq('id', id).single()
+    if (err) { window.alert(`기록을 불러오지 못했어요: ${err.message}`); return }
+    setViewSnap({ ...data, employees: (data.employees || []).map((e) => ({ ...e, division: norm(e.division), dept: norm(e.dept), team: norm(e.team) })) })
+    setSelKey(null)
+  }
+  const deleteSnapshot = async () => {
+    if (!viewSnap || !window.confirm(`"${viewSnap.title}" 기록을 지울까요? 지운 기록은 되돌릴 수 없어요.`)) return
+    const { error: err } = await supabase.from('org_snapshots').delete().eq('id', viewSnap.id)
+    if (err) { window.alert(`지우지 못했어요: ${err.message}`); return }
+    setViewSnap(null)
+    await loadSnapshots()
+  }
 
   // 휴직자는 기본으로 숨기고 '휴직자 보기'를 켤 때만 조직도에 포함 (휴직이 끝나면 자동으로 다시 보임)
-  const leaveCount = useMemo(() => (allEmps ? allEmps.filter(isOnLeaveNow).length : 0), [allEmps])
-  const emps = useMemo(() => (allEmps && !showLeave ? allEmps.filter((e) => !isOnLeaveNow(e)) : allEmps), [allEmps, showLeave])
+  // 기록을 보고 있을 땐 그 기록의 직원 명단으로 트리를 만듦 (휴직 여부도 기록할 때 상태 그대로)
+  const baseEmps = viewSnap ? viewSnap.employees : allEmps
+  const onLeave = viewSnap ? (e) => !!e.on_leave : isOnLeaveNow
+  const leaveCount = useMemo(() => (baseEmps ? baseEmps.filter(onLeave).length : 0), [baseEmps]) // eslint-disable-line react-hooks/exhaustive-deps
+  const emps = useMemo(() => (baseEmps && !showLeave ? baseEmps.filter((e) => !onLeave(e)) : baseEmps), [baseEmps, showLeave]) // eslint-disable-line react-hooks/exhaustive-deps
+  const canEdit = isAdmin && !viewSnap
   const tree = useMemo(() => (emps ? buildTree(emps) : []), [emps])
   const allNodes = useMemo(() => flatten(tree), [tree])
   const nodeByKey = useMemo(() => new Map(allNodes.map((n) => [keyOf(n.path), n])), [allNodes])
@@ -191,6 +218,15 @@ export default function OrgChart() {
 
   return (
     <div>
+      <SnapshotBar
+        snapshots={snapshots}
+        viewSnap={viewSnap}
+        isAdmin={isAdmin}
+        onOpen={openSnapshot}
+        onNew={() => setSnapModal(true)}
+        onDelete={deleteSnapshot}
+      />
+      {viewSnap && allEmps && <SnapshotDiff snap={viewSnap} current={allEmps} />}
       <KpiRow items={[
         { v: emps.length, l: showLeave ? '전체 인원 (휴직 포함)' : '재직 인원 (휴직 제외)', c: P },
         { v: count('division'), l: ORG_LEVEL_LABEL.division, c: P },
@@ -230,10 +266,17 @@ export default function OrgChart() {
           {!selected ? (
             <div style={{ color: '#94a3b8', fontSize: 12, padding: '40px 0', textAlign: 'center' }}>왼쪽에서 조직을 누르면 소속 직원이 보여요.</div>
           ) : (
-            <NodeDetail node={selected} isAdmin={isAdmin} onEdit={(mode) => setEditing({ mode, node: selected })} onSetHead={setHead} />
+            <NodeDetail node={selected} isAdmin={canEdit} onEdit={(mode) => setEditing({ mode, node: selected })} onSetHead={setHead} />
           )}
         </div>
       </div>
+      {snapModal && (
+        <SnapshotModal
+          allEmps={allEmps}
+          onClose={() => setSnapModal(false)}
+          onDone={async (id) => { setSnapModal(false); await loadSnapshots(); await openSnapshot(id) }}
+        />
+      )}
       {editing && (
         <EditModal
           {...editing}
@@ -579,5 +622,162 @@ function EditModal({ mode, node, allNodes, allEmps, onClose, onDone }) {
         </div>
       </form>
     </Modal>
+  )
+}
+
+// ═══ 조직도 기록(아카이브) ═══
+// 조직도는 직원 소속에서 그때그때 만들어지기 때문에, 조직개편 전에 "지금 모습"을 org_snapshots에 통째로 저장해 둠
+const SNAP_FIELDS = ['id', 'name', 'rank', 'division', 'dept', 'team', 'role', 'concurrent_posts', 'locations']
+const todayStr = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function SnapshotBar({ snapshots, viewSnap, isAdmin, onOpen, onNew, onDelete }) {
+  if (snapshots === null) return null
+  if (snapshots === false) {
+    return (
+      <div style={{ ...crd, fontSize: 12, color: '#64748b' }}>
+        📁 조직도 기록 기능을 쓰려면 Supabase에서 <b>2026-12-31_org_snapshots.sql</b>을 한 번 실행해 주세요.
+      </div>
+    )
+  }
+  return (
+    <div style={{ ...crd, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', ...(viewSnap ? { background: '#fffbeb', border: '1px solid #fde68a' } : {}) }}>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>📁 조직도 기록</div>
+      <select style={{ ...inp, width: 'auto', minWidth: 240 }} value={viewSnap?.id || ''} onChange={(e) => onOpen(e.target.value)}>
+        <option value="">지금 조직도 (실시간)</option>
+        {snapshots.map((s) => <option key={s.id} value={s.id}>{s.snapshot_date} · {s.title}</option>)}
+      </select>
+      {viewSnap ? (
+        <div style={{ fontSize: 12, color: '#92400e' }}>
+          <b>{viewSnap.snapshot_date}</b> 기준 기록을 보는 중이에요 (보기 전용){viewSnap.memo ? ` · ${viewSnap.memo}` : ''}
+        </div>
+      ) : (
+        <div style={{ fontSize: 11, color: '#94a3b8' }}>{snapshots.length ? `기록 ${snapshots.length}개 · 골라서 그때 조직도와 지금과의 차이를 볼 수 있어요` : '조직개편 전에 지금 조직도를 기록해 두면 나중에 그대로 다시 볼 수 있어요'}</div>
+      )}
+      <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+        {viewSnap && <button style={{ ...btnGhost, padding: '6px 12px' }} onClick={() => onOpen('')}>지금 조직도로</button>}
+        {viewSnap && isAdmin && <button style={{ ...btnGhost, padding: '6px 12px', color: '#dc2626' }} onClick={onDelete}>기록 삭제</button>}
+        {!viewSnap && isAdmin && <button style={{ ...btnPrimary, padding: '7px 14px' }} onClick={onNew}>지금 조직도 기록하기</button>}
+      </div>
+    </div>
+  )
+}
+
+function SnapshotModal({ allEmps, onClose, onDone }) {
+  const [date, setDate] = useState(todayStr())
+  const [title, setTitle] = useState('')
+  const [memo, setMemo] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!allEmps || !title.trim()) return
+    setSaving(true)
+    setErr('')
+    const employees = allEmps.map((x) => ({ ...Object.fromEntries(SNAP_FIELDS.map((f) => [f, x[f] ?? null])), on_leave: isOnLeaveNow(x) }))
+    const { data, error } = await supabase.from('org_snapshots').insert({ snapshot_date: date, title: title.trim(), memo: memo.trim() || null, employees }).select('id').single()
+    setSaving(false)
+    if (error) { setErr(`저장하지 못했어요: ${error.message}`); return }
+    onDone(data.id)
+  }
+  return (
+    <Modal title="지금 조직도 기록하기" onClose={onClose} width={420}>
+      <form onSubmit={submit}>
+        <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12, lineHeight: 1.6 }}>
+          지금 직원 {allEmps?.length || 0}명의 부문·본부·팀, 직급, 직책(조직장), 겸직을 그대로 저장해요. 나중에 소속을 바꿔도 이 기록은 그대로 남아요.
+        </div>
+        <label style={lbl}>기준일 (이 조직도가 유효했던 날)</label>
+        <input type="date" style={field} required value={date} onChange={(e) => setDate(e.target.value)} />
+        <label style={lbl}>이름</label>
+        <input style={field} required autoFocus placeholder="예: 제27-002호 조직개편 전" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <label style={lbl}>메모 (선택)</label>
+        <textarea style={{ ...field, minHeight: 60, resize: 'vertical', fontFamily: 'inherit' }} placeholder="예: 2027.01.01 조직개편 직전 조직도" value={memo} onChange={(e) => setMemo(e.target.value)} />
+        {err && <div style={{ color: '#dc2626', fontSize: 12, marginBottom: 10 }}>{err}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" style={btnGhost} onClick={onClose}>취소</button>
+          <button type="submit" style={{ ...btnPrimary, opacity: title.trim() && !saving ? 1 : 0.5 }} disabled={!title.trim() || saving}>{saving ? '저장 중…' : '기록하기'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+// 기록 ↔ 지금 비교: 새로 생긴/없어진 조직, 소속·직책이 바뀐 사람, 기록 이후 들어오거나 나간 사람
+const orgKeysOf = (list) => {
+  const s = new Set()
+  list.forEach((e) => {
+    const path = LEVELS.map((l) => norm(e[l]))
+    for (let i = 1; i <= 3; i++) if (path[i - 1] !== null) s.add(pathStr(path.slice(0, i)))
+  })
+  return s
+}
+const personPath = (e) => pathStr(LEVELS.map((l) => norm(e[l])))
+const roleOf = (e) => (e.role && e.role !== '팀원' ? e.role : '')
+
+function SnapshotDiff({ snap, current }) {
+  const [open, setOpen] = useState(false)
+  const d = useMemo(() => {
+    const oldOrgs = orgKeysOf(snap.employees)
+    const newOrgs = orgKeysOf(current)
+    const curById = new Map(current.map((e) => [e.id, e]))
+    const oldIds = new Set(snap.employees.map((e) => e.id))
+    const moved = []
+    const left = []
+    snap.employees.forEach((o) => {
+      const c = curById.get(o.id)
+      if (!c) { left.push(o); return }
+      const from = personPath(o), to = personPath(c)
+      if (from !== to || roleOf(o) !== roleOf(c)) moved.push({ name: c.name, rank: c.rank, from: `${from}${roleOf(o) ? ` (${roleOf(o)})` : ''}`, to: `${to}${roleOf(c) ? ` (${roleOf(c)})` : ''}` })
+    })
+    return {
+      addedOrgs: [...newOrgs].filter((k) => !oldOrgs.has(k)).sort(),
+      removedOrgs: [...oldOrgs].filter((k) => !newOrgs.has(k)).sort(),
+      moved: moved.sort((a, b) => a.from.localeCompare(b.from, 'ko')),
+      joined: current.filter((e) => !oldIds.has(e.id)),
+      left,
+    }
+  }, [snap, current])
+  const total = d.addedOrgs.length + d.removedOrgs.length + d.moved.length + d.joined.length + d.left.length
+  const chip = (t, c) => <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: '#f1f5f9', color: c, whiteSpace: 'nowrap' }}>{t}</span>
+  return (
+    <div style={crd}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 14, fontWeight: 700 }}>기록 이후 바뀐 점</div>
+        {total === 0 ? <span style={{ fontSize: 12, color: '#94a3b8' }}>지금 조직도와 똑같아요</span> : (
+          <>
+            {chip(`새 조직 ${d.addedOrgs.length}`, G)}
+            {chip(`없어진 조직 ${d.removedOrgs.length}`, '#dc2626')}
+            {chip(`소속·직책 변경 ${d.moved.length}명`, B)}
+            {chip(`이후 입사·추가 ${d.joined.length}명`, P)}
+            {chip(`이후 퇴사 ${d.left.length}명`, '#64748b')}
+            <button style={{ ...btnGhost, padding: '5px 12px', marginLeft: 'auto' }} onClick={() => setOpen((v) => !v)}>{open ? '접기' : '자세히'}</button>
+          </>
+        )}
+      </div>
+      {open && total > 0 && (
+        <div style={{ marginTop: 12, fontSize: 12, lineHeight: 1.7 }}>
+          {d.addedOrgs.length > 0 && <div><b style={{ color: G }}>새 조직</b> · {d.addedOrgs.join(', ')}</div>}
+          {d.removedOrgs.length > 0 && <div><b style={{ color: '#dc2626' }}>없어진 조직</b> · {d.removedOrgs.join(', ')}</div>}
+          {d.moved.length > 0 && (
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+              <thead><tr><th style={thS}>이름</th><th style={thS}>기록 당시</th><th style={thS}>지금</th></tr></thead>
+              <tbody>
+                {d.moved.map((m, i) => (
+                  <tr key={i}>
+                    <td style={{ ...tdS, fontWeight: 600 }}>{m.name} <span style={{ color: '#94a3b8', fontWeight: 400 }}>{m.rank}</span></td>
+                    <td style={{ ...tdS, color: '#64748b' }}>{m.from}</td>
+                    <td style={{ ...tdS, color: O, fontWeight: 600 }}>{m.to}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {d.joined.length > 0 && <div style={{ marginTop: 8 }}><b style={{ color: P }}>이후 입사·추가</b> · {d.joined.map((e) => e.name).join(', ')}</div>}
+          {d.left.length > 0 && <div><b style={{ color: '#64748b' }}>이후 퇴사</b> · {d.left.map((e) => e.name).join(', ')}</div>}
+        </div>
+      )}
+    </div>
   )
 }
